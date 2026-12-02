@@ -1,0 +1,151 @@
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import type { Backend, Snapshot } from '../data/backend';
+import { localNow, type LocalNow } from '../domain/rules';
+import { DomainError, type Member, type MemberId } from '../domain/types';
+
+export interface ToastAction {
+  label: string;
+  onPress: () => void;
+}
+export interface Toast {
+  id: number;
+  message: string;
+  actions?: ToastAction[];
+}
+
+interface AppState {
+  backend: Backend;
+  snapshot: Snapshot | null;
+  loading: boolean;
+  now: LocalNow;
+  me: Member | null;
+  partner: Member | null;
+  refresh: () => Promise<void>;
+  /** "You" for the viewer, otherwise the partner's name. */
+  nameOf: (id: MemberId | null) => string;
+  /**
+   * Run a server transition. Returns the error code when it fails so a
+   * screen can react (e.g. show the clash warning); common failures also
+   * get a toast here.
+   */
+  run: <T>(f: () => Promise<T>) => Promise<{ ok: true; value: T } | { ok: false; error: DomainError }>;
+  toast: Toast | null;
+  showToast: (message: string, actions?: ToastAction[], ms?: number) => void;
+  hideToast: () => void;
+  /** Row to highlight briefly after adding (FR1 "After saving"). */
+  highlightId: string | null;
+  flash: (id: string) => void;
+}
+
+const Ctx = createContext<AppState | null>(null);
+
+export function useApp(): AppState {
+  const v = useContext(Ctx);
+  if (!v) throw new Error('useApp outside AppProvider');
+  return v;
+}
+
+let toastSeq = 0;
+
+export function AppProvider({ backend, children }: { backend: Backend; children: ReactNode }) {
+  const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [tick, setTick] = useState(0);
+  const [toast, setToast] = useState<Toast | null>(null);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [highlightId, setHighlightId] = useState<string | null>(null);
+  const flash = useCallback((id: string) => {
+    setHighlightId(id);
+    setTimeout(() => setHighlightId((cur) => (cur === id ? null : cur)), 3000);
+  }, []);
+
+  const refresh = useCallback(async () => {
+    try {
+      setSnapshot(await backend.load());
+    } finally {
+      setLoading(false);
+    }
+  }, [backend]);
+
+  useEffect(() => {
+    refresh();
+    const unsub = backend.subscribe(() => {
+      refresh();
+    });
+    // Re-evaluate "now" so items move to Past and Can't do it closes on the day.
+    const t = setInterval(() => setTick((x) => x + 1), 30_000);
+    return () => {
+      unsub();
+      clearInterval(t);
+    };
+  }, [backend, refresh]);
+
+  const timezone = snapshot?.space.timezone ?? 'UTC';
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const now = useMemo(() => localNow(timezone), [timezone, tick, snapshot]);
+  const me = snapshot?.members.find((m) => m.id === snapshot.me) ?? null;
+  const partner = snapshot?.members.find((m) => m.id !== snapshot.me) ?? null;
+
+  const hideToast = useCallback(() => {
+    if (timer.current) clearTimeout(timer.current);
+    setToast(null);
+  }, []);
+
+  const showToast = useCallback((message: string, actions?: ToastAction[], ms = 5000) => {
+    if (timer.current) clearTimeout(timer.current);
+    setToast({ id: ++toastSeq, message, actions });
+    timer.current = setTimeout(() => setToast(null), ms);
+  }, []);
+
+  const nameOf = useCallback(
+    (id: MemberId | null) => {
+      if (!id) return 'Nobody';
+      if (id === snapshot?.me) return 'You';
+      return snapshot?.members.find((m) => m.id === id)?.displayName ?? 'Your partner';
+    },
+    [snapshot],
+  );
+
+  const run = useCallback(
+    async <T,>(f: () => Promise<T>) => {
+      try {
+        const value = await f();
+        return { ok: true as const, value };
+      } catch (e) {
+        const error = e instanceof DomainError ? e : new DomainError('offline');
+        const p = partner?.displayName ?? 'Your partner';
+        const messages: Partial<Record<DomainError['code'], string>> = {
+          stale: `${p} just updated this. Here's the latest.`,
+          offline: "You're offline. Ownership changes need a connection so you both see the same thing. Nothing has changed.",
+          on_the_day: "It's today, so it can't go back to Not decided. You can still ask to hand it off.",
+          past: 'This has already happened.',
+          not_allowed: 'That changed in the meantime. Here is the latest.',
+          not_found: 'This was deleted or moved.',
+          invalid: 'Something in that is not quite right. Check the title, date and time.',
+        };
+        if (error.code !== 'clash' && messages[error.code]) showToast(messages[error.code]!);
+        if (['stale', 'not_allowed', 'not_found'].includes(error.code)) await refresh();
+        return { ok: false as const, error };
+      }
+    },
+    [partner, refresh, showToast],
+  );
+
+  const value: AppState = {
+    backend,
+    snapshot,
+    loading,
+    now,
+    me,
+    partner,
+    refresh,
+    nameOf,
+    run,
+    toast,
+    showToast,
+    hideToast,
+    highlightId,
+    flash,
+  };
+  return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
+}

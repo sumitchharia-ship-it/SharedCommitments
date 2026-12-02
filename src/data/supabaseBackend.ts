@@ -1,0 +1,180 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import { Platform } from 'react-native';
+import type { OwnerChange } from '../domain/engine';
+import type { Commitment, CommitmentPatch, Member, NewCommitment } from '../domain/types';
+import type { Backend, Snapshot } from './backend';
+import { rowToCommitment, rowToEvent, toDomainError, type CommitmentRow, type EventRow } from './mapping';
+
+export function supabaseConfig(): { url: string; key: string } | null {
+  const url = process.env.EXPO_PUBLIC_SUPABASE_URL;
+  const key = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY;
+  return url && key ? { url, key } : null;
+}
+
+export function makeClient(url: string, key: string): SupabaseClient {
+  return createClient(url, key, {
+    auth: {
+      storage: Platform.OS === 'web' ? undefined : AsyncStorage,
+      autoRefreshToken: true,
+      persistSession: true,
+      detectSessionInUrl: Platform.OS === 'web',
+    },
+  });
+}
+
+/** Every change is a server transition (supabase/migrations); reads go through RLS. */
+export class SupabaseBackend implements Backend {
+  readonly mode = 'supabase' as const;
+  private spaceId: string | null = null;
+
+  constructor(readonly client: SupabaseClient) {}
+
+  private async call(fn: string, args: Record<string, unknown>): Promise<Commitment> {
+    const { data, error } = await this.client.rpc(fn, args);
+    if (error) throw toDomainError(error);
+    return rowToCommitment(data as CommitmentRow);
+  }
+
+  async load(): Promise<Snapshot | null> {
+    const { data: auth } = await this.client.auth.getUser();
+    if (!auth.user) return null;
+    const meRow = await this.client.from('space_members').select('*').eq('user_id', auth.user.id).maybeSingle();
+    if (meRow.error) throw toDomainError(meRow.error);
+    if (!meRow.data) return null;
+    const spaceId = meRow.data.space_id as string;
+    this.spaceId = spaceId;
+    const [space, members, commitments] = await Promise.all([
+      this.client.from('spaces').select('*').eq('id', spaceId).single(),
+      this.client.from('space_members').select('*').eq('space_id', spaceId).order('created_at'),
+      this.client.from('commitments').select('*').eq('space_id', spaceId),
+    ]);
+    for (const r of [space, members, commitments]) if (r.error) throw toDomainError(r.error);
+    return {
+      space: {
+        id: space.data.id,
+        name: space.data.name,
+        timezone: space.data.timezone,
+        firstGotItAt: space.data.first_got_it_at,
+      },
+      members: (members.data ?? []).map(
+        (m): Member => ({ id: m.id, spaceId: m.space_id, displayName: m.display_name, joinedAt: m.joined_at }),
+      ),
+      me: meRow.data.id,
+      commitments: (commitments.data as CommitmentRow[]).map(rowToCommitment),
+    };
+  }
+
+  subscribe(onChange: () => void) {
+    const channel = this.client
+      .channel(`space-${this.spaceId ?? 'none'}`)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'commitments' }, onChange)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'space_members' }, onChange)
+      .subscribe();
+    const auth = this.client.auth.onAuthStateChange(() => onChange());
+    return () => {
+      this.client.removeChannel(channel);
+      auth.data.subscription.unsubscribe();
+    };
+  }
+
+  async history(id: string) {
+    const { data, error } = await this.client.from('commitment_events').select('*').eq('commitment_id', id).order('id');
+    if (error) throw toDomainError(error);
+    return (data as EventRow[]).map(rowToEvent);
+  }
+
+  create = (i: NewCommitment) =>
+    this.call('create_commitment', {
+      p_space: this.spaceId,
+      p_title: i.title,
+      p_date: i.date,
+      p_start: i.startTime ?? null,
+      p_end: i.endTime ?? null,
+      p_location: i.location ?? null,
+      p_note: i.note ?? null,
+      p_who: i.who,
+      p_override_clash: i.overrideClash ?? false,
+    });
+  undoCreate = async (id: string) => {
+    const { error } = await this.client.rpc('undo_create_commitment', { p_id: id });
+    if (error) throw toDomainError(error);
+  };
+  setOwner = (id: string, v: number, who: OwnerChange, o = false) =>
+    this.call('set_owner', { p_id: id, p_version: v, p_who: who, p_override_clash: o });
+  gotIt = (id: string, v: number) => this.call('got_it', { p_id: id, p_version: v });
+  cantDoIt = (id: string, v: number, r: string | null = null) =>
+    this.call('cant_do_it', { p_id: id, p_version: v, p_reason: r });
+  requestHandoff = (id: string, v: number, r: string | null = null, o = false) =>
+    this.call('request_handoff', { p_id: id, p_version: v, p_reason: r, p_override_clash: o });
+  cancelHandoff = (id: string, v: number) => this.call('cancel_handoff', { p_id: id, p_version: v });
+  acceptHandoff = (id: string, v: number) => this.call('accept_handoff', { p_id: id, p_version: v });
+  declineHandoff = (id: string, v: number) => this.call('decline_handoff', { p_id: id, p_version: v });
+  update = async (id: string, v: number, p: CommitmentPatch) => {
+    const { data, error } = await this.client.from('commitments').select('*').eq('id', id).single();
+    if (error) throw toDomainError(error);
+    const cur = rowToCommitment(data as CommitmentRow);
+    const pick = <K extends keyof CommitmentPatch>(k: K) => (p[k] !== undefined ? p[k] : cur[k]);
+    return this.call('update_commitment', {
+      p_id: id,
+      p_version: v,
+      p_title: pick('title'),
+      p_date: pick('date'),
+      p_start: pick('startTime'),
+      p_end: pick('endTime'),
+      p_location: pick('location'),
+      p_note: pick('note'),
+    });
+  };
+  remove = (id: string, v: number) => this.call('delete_commitment', { p_id: id, p_version: v });
+  restore = (id: string) => this.call('restore_commitment', { p_id: id });
+  setDone = (id: string, v: number, d: boolean) => this.call('set_done', { p_id: id, p_version: v, p_done: d });
+
+  // --- Sign-in and space setup (FR8 email code, FR9 create / join) ---
+
+  async sendCode(email: string) {
+    const { error } = await this.client.auth.signInWithOtp({ email, options: { shouldCreateUser: true } });
+    if (error) throw error;
+  }
+  async verifyCode(email: string, token: string) {
+    const { error } = await this.client.auth.verifyOtp({ email, token, type: 'email' });
+    if (error) throw error;
+  }
+  async createSpace(name: string, timezone: string, myName: string, partnerName: string) {
+    const { data, error } = await this.client.rpc('create_space', {
+      p_name: name,
+      p_timezone: timezone,
+      p_my_name: myName,
+      p_partner_name: partnerName,
+    });
+    if (error) throw toDomainError(error);
+    return data as { invite_code: string };
+  }
+  async joinSpace(code: string, displayName: string | null) {
+    const { error } = await this.client.rpc('join_space', { p_code: code, p_display_name: displayName });
+    if (error) throw toDomainError(error);
+  }
+  async newInvite(): Promise<string> {
+    const { data, error } = await this.client.rpc('create_invite', { p_space: this.spaceId });
+    if (error) throw toDomainError(error);
+    return data as string;
+  }
+  async currentInvite(): Promise<{ code: string; expiresAt: string } | null> {
+    const { data } = await this.client
+      .from('invites')
+      .select('code, expires_at')
+      .is('used_at', null)
+      .is('revoked_at', null)
+      .order('created_at', { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    return data ? { code: data.code, expiresAt: data.expires_at } : null;
+  }
+  async signedIn() {
+    const { data } = await this.client.auth.getSession();
+    return data.session !== null;
+  }
+  async signOut() {
+    await this.client.auth.signOut();
+  }
+}
