@@ -71,3 +71,29 @@ export function addDays(date: LocalDate, n: number): LocalDate {
 export function initial(name: string): string {
   return (name.trim()[0] ?? '?').toUpperCase();
 }
+
+const FULL_DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+const FULL_MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+
+/** "Sun 15 – Sat 21 Nov", or "Sun 29 Nov – Sat 5 Dec" across a month. */
+export function weekRange(start: LocalDate, end: LocalDate): string {
+  const a = parts(start);
+  const b = parts(end);
+  return a.mon === b.mon ? `${a.dow} ${a.day} – ${b.dow} ${b.day} ${b.mon}` : `${a.dow} ${a.day} ${a.mon} – ${b.dow} ${b.day} ${b.mon}`;
+}
+
+/** "Sunday 15 November", for screen readers. */
+export function longDate(date: LocalDate): string {
+  const d = new Date(`${date}T12:00:00Z`);
+  return `${FULL_DAYS[d.getUTCDay()]} ${d.getUTCDate()} ${FULL_MONTHS[d.getUTCMonth()]}`;
+}
+
+/** "SUN" */
+export function dayAbbrev(date: LocalDate): string {
+  return parts(date).dow.toUpperCase();
+}
+
+/** Day of month as a number, "15". */
+export function dayNumber(date: LocalDate): string {
+  return String(parts(date).day);
+}
