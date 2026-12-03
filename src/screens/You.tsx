@@ -1,7 +1,10 @@
-import { useEffect, useState } from 'react';
-import { Pressable, ScrollView, Share, StyleSheet, Text, View } from 'react-native';
+import { useCallback, useEffect, useState } from 'react';
+import { Pressable, ScrollView, Share, StyleSheet, Switch, Text, View } from 'react-native';
+import type { NotificationSettings } from '../data/backend';
 import { DemoBackend } from '../data/demoBackend';
 import { SupabaseBackend } from '../data/supabaseBackend';
+import { EMAIL_SWITCH_MESSAGE, requestPushPrimer } from '../notify/NotifyHost';
+import { forgetThisDevice, turnOnPush } from '../notify/push';
 import { useApp } from '../state/AppState';
 import { Avatar, avatarColor, Button, Card, SectionLabel } from '../ui/components';
 import { color, font } from '../ui/theme';
@@ -59,11 +62,12 @@ export function YouScreen() {
               height={46}
               style={{ flex: 1 }}
               disabled={!invite}
-              onPress={() =>
-                Share.share({
+              onPress={async () => {
+                await Share.share({
                   message: `Join me on TeamHome so we both know who's got what. Your code: ${invite}`,
-                })
-              }
+                });
+                requestPushPrimer();
+              }}
             />
             <Button
               title="New code"
@@ -77,6 +81,8 @@ export function YouScreen() {
           </View>
         </Card>
       ) : null}
+
+      <NotificationsCard />
 
       {backend instanceof DemoBackend ? (
         <Card style={{ gap: 12 }}>
@@ -109,6 +115,7 @@ export function YouScreen() {
           title="Sign out on this device"
           kind="link"
           onPress={async () => {
+            await forgetThisDevice(backend);
             await backend.signOut();
             await refresh();
           }}
@@ -118,7 +125,130 @@ export function YouScreen() {
   );
 }
 
+const EMAIL_CHOICES: { value: NotificationSettings['emailUpdates']; label: string; hint: string }[] = [
+  { value: 'auto', label: 'Auto', hint: 'Email only while notifications are off' },
+  { value: 'on', label: 'On', hint: 'Email as well as notifications' },
+  { value: 'off', label: 'Off', hint: 'Never email' },
+];
+
+/** Notifications (FR11): status, hide titles, email updates, quiet hours, and a demo preview. */
+function NotificationsCard() {
+  const { backend, partner, me, showToast } = useApp();
+  const [s, setS] = useState<NotificationSettings | null>(null);
+  const load = useCallback(() => {
+    backend
+      .notificationSettings()
+      .then(setS)
+      .catch(() => {});
+  }, [backend]);
+  useEffect(() => {
+    load();
+    return backend.subscribe(load);
+  }, [backend, load, me?.id]);
+  if (!s) return null;
+
+  const on = s.hasDevice;
+  const preview = backend instanceof DemoBackend ? backend.previewNotifications(5) : [];
+  const update = async (patch: Partial<Pick<NotificationSettings, 'hideTitles' | 'emailUpdates'>>) => {
+    setS({ ...s, ...patch });
+    setS(await backend.setNotificationSettings(patch));
+  };
+
+  return (
+    <Card style={{ gap: 14 }}>
+      <SectionLabel>NOTIFICATIONS</SectionLabel>
+      <View style={st.row}>
+        <View style={{ flex: 1 }}>
+          <Text style={st.name}>{on ? 'On for this phone' : 'Off'}</Text>
+          <Text style={st.meta}>
+            {on
+              ? 'Only when something needs you.'
+              : s.emailUpdates === 'off'
+                ? "You won't hear about changes until you open TeamHome."
+                : "We'll email you when something needs you."}
+          </Text>
+        </View>
+        {!on ? (
+          <Button
+            title="Turn on"
+            kind="secondary"
+            onPress={async () => {
+              const r = await turnOnPush(backend);
+              load();
+              if (r.result === 'granted')
+                showToast(r.explainEmailSwitch ? EMAIL_SWITCH_MESSAGE : 'Notifications are on.');
+              else if (r.result === 'denied')
+                showToast(
+                  'Notifications are blocked for TeamHome. Turn them on in your phone settings.',
+                  undefined,
+                  7000,
+                );
+            }}
+            style={{ paddingHorizontal: 16 }}
+          />
+        ) : null}
+      </View>
+
+      <View style={st.row}>
+        <View style={{ flex: 1 }}>
+          <Text style={st.name}>Hide titles on the lock screen</Text>
+          <Text style={st.meta}>Shows "{partner?.displayName ?? 'Your partner'} assigned you something" instead.</Text>
+        </View>
+        <Switch
+          value={s.hideTitles}
+          onValueChange={(v) => update({ hideTitles: v })}
+          trackColor={{ true: color.primary }}
+          accessibilityLabel="Hide titles on the lock screen"
+        />
+      </View>
+
+      <View style={{ gap: 8 }}>
+        <Text style={st.name}>Email updates</Text>
+        <View style={{ flexDirection: 'row', gap: 8 }} accessibilityRole="radiogroup">
+          {EMAIL_CHOICES.map((c) => (
+            <Pressable
+              key={c.value}
+              accessibilityRole="radio"
+              accessibilityState={{ checked: s.emailUpdates === c.value }}
+              accessibilityHint={c.hint}
+              onPress={() => update({ emailUpdates: c.value })}
+              style={[st.who, s.emailUpdates === c.value && st.whoOn]}
+            >
+              <Text style={st.whoText}>{c.label}</Text>
+            </Pressable>
+          ))}
+        </View>
+        <Text style={st.meta}>{EMAIL_CHOICES.find((c) => c.value === s.emailUpdates)?.hint}.</Text>
+      </View>
+
+      <Text style={st.meta}>
+        Quiet hours {s.quietStart}–{s.quietEnd}: nothing buzzes, unless it starts before morning. Reminders come the day
+        before.
+      </Text>
+
+      {backend instanceof DemoBackend ? (
+        <View style={{ gap: 8 }}>
+          <Text style={st.name}>What {me?.displayName}'s phone would show</Text>
+          {preview.length === 0 ? (
+            <Text style={st.meta}>Nothing yet. Assign something from the other phone to see it here.</Text>
+          ) : (
+            preview.map((n) => (
+              <View key={n.id} style={st.notice}>
+                <Text style={st.noticeTitle}>{n.title}</Text>
+                <Text style={st.meta}>{n.body}</Text>
+              </View>
+            ))
+          )}
+        </View>
+      ) : null}
+    </Card>
+  );
+}
+
 const st = StyleSheet.create({
+  row: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  notice: { borderRadius: 12, backgroundColor: '#F1EEE6', padding: 12, gap: 2 },
+  noticeTitle: { fontFamily: font.semibold, fontSize: 14, color: color.text },
   content: { padding: 20, paddingTop: 24, gap: 14, width: '100%', maxWidth: 640, alignSelf: 'center' },
   h1: { fontFamily: font.serif, fontSize: 30, letterSpacing: -0.4, color: color.text },
   member: { flexDirection: 'row', alignItems: 'center', gap: 12 },
