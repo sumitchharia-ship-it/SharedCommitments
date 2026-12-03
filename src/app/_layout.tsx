@@ -13,6 +13,7 @@ import type { Backend } from '../data/backend';
 import { DemoBackend } from '../data/demoBackend';
 import { makeClient, supabaseConfig, SupabaseBackend } from '../data/supabaseBackend';
 import { AppProvider, useApp } from '../state/AppState';
+import { NotifyHost } from '../notify/NotifyHost';
 import { Onboarding } from '../screens/Onboarding';
 import { ToastHost } from '../ui/Toast';
 import { color } from '../ui/theme';
@@ -34,12 +35,18 @@ function Gate() {
   }
   if (!snapshot && backend instanceof SupabaseBackend) return <Onboarding backend={backend} />;
   return (
-    <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: color.bg } }}>
-      <Stack.Screen name="index" />
-      <Stack.Screen name="commitment/[id]" />
-      <Stack.Screen name="add" options={{ presentation: 'transparentModal', animation: 'slide_from_bottom' }} />
-      <Stack.Screen name="cant-do/[id]" options={{ presentation: 'transparentModal', animation: 'slide_from_bottom' }} />
-    </Stack>
+    <>
+      <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: color.bg } }}>
+        <Stack.Screen name="index" />
+        <Stack.Screen name="commitment/[id]" />
+        <Stack.Screen name="add" options={{ presentation: 'transparentModal', animation: 'slide_from_bottom' }} />
+        <Stack.Screen
+          name="cant-do/[id]"
+          options={{ presentation: 'transparentModal', animation: 'slide_from_bottom' }}
+        />
+      </Stack>
+      <NotifyHost />
+    </>
   );
 }
 

@@ -3,7 +3,20 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { Platform } from 'react-native';
 import type { OwnerChange } from '../domain/engine';
 import type { Commitment, CommitmentPatch, Member, NewCommitment } from '../domain/types';
-import type { Backend, Snapshot } from './backend';
+import type { Backend, NotificationSettings, Snapshot } from './backend';
+
+function toSettings(j: Record<string, unknown>): NotificationSettings {
+  return {
+    hideTitles: !!j.hide_titles,
+    emailUpdates: (j.email_updates as NotificationSettings['emailUpdates']) ?? 'auto',
+    quietStart: String(j.quiet_start ?? '22:00'),
+    quietEnd: String(j.quiet_end ?? '07:00'),
+    pushPromptCount: Number(j.push_prompt_count ?? 0),
+    pushStatus: (j.push_status as NotificationSettings['pushStatus']) ?? null,
+    hasDevice: !!j.has_device,
+    emailSwitchExplained: !!j.email_switch_explained,
+  };
+}
 import { rowToCommitment, rowToEvent, toDomainError, type CommitmentRow, type EventRow } from './mapping';
 
 export function supabaseConfig(): { url: string; key: string } | null {
@@ -129,6 +142,31 @@ export class SupabaseBackend implements Backend {
   remove = (id: string, v: number) => this.call('delete_commitment', { p_id: id, p_version: v });
   restore = (id: string) => this.call('restore_commitment', { p_id: id });
   setDone = (id: string, v: number, d: boolean) => this.call('set_done', { p_id: id, p_version: v, p_done: d });
+
+  // --- Notifications (FR11) ---
+
+  private async json(fn: string, args: Record<string, unknown> = {}) {
+    const { data, error } = await this.client.rpc(fn, args);
+    if (error) throw toDomainError(error);
+    return data as Record<string, unknown>;
+  }
+  notificationSettings = async () => toSettings(await this.json('my_notification_settings'));
+  setNotificationSettings = async (p: Partial<Pick<NotificationSettings, 'hideTitles' | 'emailUpdates'>>) =>
+    toSettings(
+      await this.json('set_notification_settings', {
+        p_hide_titles: p.hideTitles ?? null,
+        p_email_updates: p.emailUpdates ?? null,
+      }),
+    );
+  recordPushPrompt = async (result: 'granted' | 'denied') =>
+    toSettings(await this.json('record_push_prompt', { p_result: result }));
+  registerPushDevice = async (token: string, platform: 'ios' | 'android') => {
+    const j = await this.json('register_push_device', { p_token: token, p_platform: platform });
+    return { explainEmailSwitch: !!j.explain_email_switch };
+  };
+  unregisterPushDevice = async (token: string) => {
+    await this.client.rpc('unregister_push_device', { p_token: token });
+  };
 
   // --- Sign-in and space setup (FR8 email code, FR9 create / join) ---
 
