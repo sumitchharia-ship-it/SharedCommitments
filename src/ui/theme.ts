@@ -20,6 +20,8 @@ export const color = {
   handoffText: '#8F412A',
   handoffBorder: '#E8A598',
   danger: '#BA1A1A',
+  aiBg: '#ECE8F6',
+  aiText: '#4A3F7A',
   scrim: 'rgba(37,48,43,0.38)',
   white: '#FFFFFF',
 };

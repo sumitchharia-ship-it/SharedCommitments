@@ -61,7 +61,25 @@ export interface Commitment {
   updatedAt: string;
   /** Optimistic-concurrency version; every change increments it. */
   version: number;
+  /** How it was added. */
+  source: CommitmentSource;
+  /** Shows "Added by AI from email" until either partner edits it (FR12). Opening it doesn't clear it. */
+  aiCreated: boolean;
+  /** Fields the AI was unsure of ("08:30?"). Each must be checked before Got it goes through. */
+  aiFlags: AiFlags;
 }
+
+export type CommitmentSource = 'app' | 'share_sheet' | 'email_forward';
+export type AiField = 'title' | 'date' | 'start_time' | 'end_time' | 'location';
+export interface AiFlag {
+  /** Short reason, e.g. "Two times in the email". */
+  reason: string | null;
+  /** The sentence the value came from; deleted after 7 days. */
+  sentence: string | null;
+  /** Other values the email could mean, as one-tap choices. */
+  alternatives: string[];
+}
+export type AiFlags = Partial<Record<AiField, AiFlag>>;
 
 export type Who = 'me' | 'partner' | 'later';
 
@@ -108,7 +126,8 @@ export type ErrorCode =
   | 'offline'
   | 'invite_invalid'
   | 'space_full'
-  | 'in_other_space';
+  | 'in_other_space'
+  | 'needs_check';
 
 export interface ClashInfo {
   id: CommitmentId;
@@ -144,7 +163,8 @@ export type EventKind =
   | 'deleted'
   | 'restored'
   | 'done'
-  | 'undone';
+  | 'undone'
+  | 'ai_checked';
 
 export interface CommitmentEvent {
   id: string;
@@ -166,7 +186,11 @@ export type NotificationKind =
   | 'time_changed'
   | 'edited'
   | 'deleted'
-  | 'partner_joined';
+  | 'partner_joined'
+  | 'email_added'
+  | 'email_no_event'
+  | 'email_sender_check'
+  | 'email_rejected';
 
 /** Outbox row for FR11. Delivery (push / email) is a separate worker. */
 export interface OutboxNotification {

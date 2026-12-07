@@ -6,7 +6,18 @@ import { availableActions, gotItState, ownershipState } from '../../domain/rules
 import type { CommitmentEvent, EventKind } from '../../domain/types';
 import { useActions } from '../../screens/actions';
 import { useApp } from '../../state/AppState';
-import { Avatar, avatarColor, Button, Card, HandoffPill, NotDecidedPill, SectionLabel } from '../../ui/components';
+import { AiCheckCard } from '../../forwarding/AiCheck';
+import {
+  AiTag,
+  Avatar,
+  avatarColor,
+  Button,
+  Card,
+  HandoffPill,
+  NotDecidedPill,
+  SectionLabel,
+  Unsure,
+} from '../../ui/components';
 import { stamp, whenLong } from '../../ui/format';
 import { Back, Check, Clock, Pin } from '../../ui/icons';
 import { color, font } from '../../ui/theme';
@@ -21,7 +32,11 @@ export default function Detail() {
   const c = snapshot?.commitments.find((x) => x.id === id);
 
   useEffect(() => {
-    if (id) backend.history(id).then(setHistory).catch(() => setHistory([]));
+    if (id)
+      backend
+        .history(id)
+        .then(setHistory)
+        .catch(() => setHistory([]));
   }, [backend, id, c?.version]);
 
   const back = () => (router.canGoBack() ? router.back() : router.replace('/'));
@@ -44,6 +59,7 @@ export default function Detail() {
   const state = ownershipState(c, now);
   const ack = gotItState(c);
   const mine = c.ownerId === me.id;
+  const unsure = Object.keys(c.aiFlags).length > 0;
 
   const openMaps = () => {
     if (!c.location) return;
@@ -61,7 +77,9 @@ export default function Detail() {
         <Text style={st.ownerSub}>Either of you can take it. Once someone does, you both see who.</Text>
         <View style={st.twoUp}>
           <Button title="I'll do it" height={46} style={{ flex: 1 }} onPress={() => a.take(c)} />
-          {partner ? <Button title={`Give to ${p}`} kind="secondary" style={{ flex: 1 }} onPress={() => a.give(c)} /> : null}
+          {partner ? (
+            <Button title={`Give to ${p}`} kind="secondary" style={{ flex: 1 }} onPress={() => a.give(c)} />
+          ) : null}
         </View>
       </Card>
     );
@@ -77,7 +95,11 @@ export default function Detail() {
           accessibilityLabel={`Ownership moves from ${fromName} to ${toName} once accepted`}
         >
           <View style={st.handoffEnd}>
-            <Avatar name={nameOf(c.ownerId) === 'You' ? me.displayName : p} bg={avatarColor(members, c.ownerId)} size={44} />
+            <Avatar
+              name={nameOf(c.ownerId) === 'You' ? me.displayName : p}
+              bg={avatarColor(members, c.ownerId)}
+              size={44}
+            />
             <Text style={st.handoffName}>{fromName}</Text>
             <Text style={st.handoffRole}>Owner now</Text>
           </View>
@@ -94,7 +116,9 @@ export default function Detail() {
           </View>
         </View>
         <View style={st.calloutBox}>
-          {c.handoffReason ? <Text style={[st.callText, { fontFamily: font.semibold }]}>"{c.handoffReason}"</Text> : null}
+          {c.handoffReason ? (
+            <Text style={[st.callText, { fontFamily: font.semibold }]}>"{c.handoffReason}"</Text>
+          ) : null}
           <Text style={st.callText}>
             {mine ? `You asked ${p}` : `${p} asked you`}
             {c.handoffRequestedAt ? ` ${stamp(c.handoffRequestedAt, tz)}` : ''}.{' '}
@@ -102,7 +126,9 @@ export default function Detail() {
           </Text>
         </View>
         <View style={st.twoUp}>
-          {has('accept_handoff') ? <Button title="Accept" height={46} style={{ flex: 1 }} onPress={() => a.accept(c)} /> : null}
+          {has('accept_handoff') ? (
+            <Button title="Accept" height={46} style={{ flex: 1 }} onPress={() => a.accept(c)} />
+          ) : null}
           {has('decline_handoff') ? (
             <Button title="Decline" kind="secondary" style={{ flex: 1 }} onPress={() => a.decline(c)} />
           ) : null}
@@ -110,7 +136,12 @@ export default function Detail() {
             <Button title="Cancel request" kind="secondary" style={{ flex: 1 }} onPress={() => a.cancelHandoff(c)} />
           ) : null}
           {has('cant_do_it') ? (
-            <Button title="Hand it back" kind="secondary" style={{ flex: 1 }} onPress={() => router.push(`/cant-do/${c.id}?mode=back`)} />
+            <Button
+              title="Hand it back"
+              kind="secondary"
+              style={{ flex: 1 }}
+              onPress={() => router.push(`/cant-do/${c.id}?mode=back`)}
+            />
           ) : null}
         </View>
       </Card>
@@ -137,8 +168,8 @@ export default function Detail() {
           <View style={st.callRow}>
             <Clock size={18} color={color.textSecondary} />
             <Text style={st.callText}>
-              <Text style={{ fontFamily: font.bold }}>Waiting for Got it.</Text> It's {p}'s already. If it's still waiting
-              the day before, we'll send {p} one reminder.
+              <Text style={{ fontFamily: font.bold }}>Waiting for Got it.</Text> It's {p}'s already. If it's still
+              waiting the day before, we'll send {p} one reminder.
             </Text>
           </View>
         ) : null}
@@ -151,7 +182,11 @@ export default function Detail() {
             </Text>
           </View>
         ) : null}
-        {has('got_it') ? (
+        {has('got_it') && unsure ? (
+          <Text style={st.ownerSub}>
+            It's yours. The email wasn't clear on one detail: check it below, then tap Got it.
+          </Text>
+        ) : has('got_it') ? (
           <>
             <Button title="Got it" onPress={() => a.gotIt(c)} />
             <Text style={st.ownerSub}>It's yours. Tap Got it so {p} knows you've seen it.</Text>
@@ -167,9 +202,16 @@ export default function Detail() {
             />
           ) : null}
           {has('cant_do_it') ? (
-            <Button title="Can't do it" kind="secondary" style={{ flex: 1 }} onPress={() => router.push(`/cant-do/${c.id}`)} />
+            <Button
+              title="Can't do it"
+              kind="secondary"
+              style={{ flex: 1 }}
+              onPress={() => router.push(`/cant-do/${c.id}`)}
+            />
           ) : null}
-          {has('take_back') ? <Button title="I'll take it" kind="secondary" style={{ flex: 1 }} onPress={() => a.takeBack(c)} /> : null}
+          {has('take_back') ? (
+            <Button title="I'll take it" kind="secondary" style={{ flex: 1 }} onPress={() => a.takeBack(c)} />
+          ) : null}
           {has('withdraw') ? (
             <Button title="Make it Not decided" kind="secondary" style={{ flex: 1 }} onPress={() => a.withdraw(c)} />
           ) : null}
@@ -180,7 +222,9 @@ export default function Detail() {
     ownership = (
       <Card style={st.ownerCard}>
         <Text style={st.ownerTitle}>{state === 'done' ? 'Done' : 'This has happened'}</Text>
-        {c.ownerId ? <Text style={st.ownerSub}>{nameOf(c.ownerId) === 'You' ? 'You had it' : `${p} had it`}</Text> : null}
+        {c.ownerId ? (
+          <Text style={st.ownerSub}>{nameOf(c.ownerId) === 'You' ? 'You had it' : `${p} had it`}</Text>
+        ) : null}
       </Card>
     );
   }
@@ -200,7 +244,12 @@ export default function Detail() {
           <Text style={st.h1} accessibilityRole="header">
             {c.title}
           </Text>
-          <Text style={st.when}>{whenLong(c)}</Text>
+          {c.aiFlags.date || c.aiFlags.start_time || c.aiFlags.end_time ? (
+            <Unsure style={st.when}>{whenLong(c)}</Unsure>
+          ) : (
+            <Text style={st.when}>{whenLong(c)}</Text>
+          )}
+          {c.aiCreated ? <AiTag long /> : null}
           {c.location ? (
             <Pressable onPress={openMaps} accessibilityRole="link" style={st.place}>
               <Pin size={16} color={color.primaryDark} />
@@ -210,6 +259,8 @@ export default function Detail() {
         </View>
 
         {ownership}
+
+        <AiCheckCard c={c} ownerMustCheck={has('got_it')} />
 
         {c.note ? (
           <Card style={{ gap: 8 }}>
@@ -269,6 +320,7 @@ function describe(kind: EventKind, who: string, other: string): string {
     restored: `${who} restored it`,
     done: `${who} marked it done`,
     undone: `${who} marked it not done`,
+    ai_checked: `${who} checked what the AI wasn't sure of`,
   };
   return map[kind] ?? kind;
 }
@@ -283,7 +335,14 @@ function BackButton({ onPress }: { onPress: () => void }) {
 
 const st = StyleSheet.create({
   page: { flex: 1, backgroundColor: color.bg, paddingHorizontal: 20 },
-  topBar: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', width: '100%', maxWidth: 640, alignSelf: 'center' },
+  topBar: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    width: '100%',
+    maxWidth: 640,
+    alignSelf: 'center',
+  },
   content: { gap: 16, paddingTop: 16, width: '100%', maxWidth: 640, alignSelf: 'center' },
   round: {
     width: 44,
@@ -312,7 +371,14 @@ const st = StyleSheet.create({
   ownerCard: { gap: 14, borderRadius: 18, padding: 16 },
   ownerTitle: { fontFamily: font.bold, fontSize: 17, color: color.text },
   ownerSub: { fontFamily: font.regular, fontSize: 13, color: color.muted },
-  callRow: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: color.bg, borderRadius: 10, padding: 10 },
+  callRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: color.bg,
+    borderRadius: 10,
+    padding: 10,
+  },
   callText: { flex: 1, fontFamily: font.regular, fontSize: 14, lineHeight: 20, color: color.text },
   calloutBox: { backgroundColor: color.bg, borderRadius: 10, padding: 10, gap: 4 },
   twoUp: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },

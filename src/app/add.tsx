@@ -1,17 +1,9 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useMemo, useRef, useState } from 'react';
-import {
-  KeyboardAvoidingView,
-  Platform,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from 'react-native';
+import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { isValidTime } from '../domain/rules';
+import { takePendingCapture } from '../share/capture';
 import type { ClashInfo, Who } from '../domain/types';
 import { useApp } from '../state/AppState';
 import { Avatar, avatarColor, Button } from '../ui/components';
@@ -25,28 +17,43 @@ import { color, font } from '../ui/theme';
  * someone is chosen, so leaving it Not decided is a deliberate choice.
  */
 export default function AddSheet() {
-  const { id } = useLocalSearchParams<{ id?: string }>();
+  const { id, shared } = useLocalSearchParams<{ id?: string; shared?: string }>();
   const { snapshot, now, partner, me, backend, run, showToast, flash } = useApp();
   const existing = id ? snapshot?.commitments.find((c) => c.id === id) : undefined;
   const insets = useSafeAreaInsets();
 
-  const [title, setTitle] = useState(existing?.title ?? '');
-  const [date, setDate] = useState(existing?.date ?? now.date);
-  const [showTime, setShowTime] = useState(!!existing?.startTime);
-  const [start, setStart] = useState(existing?.startTime ?? '');
-  const [end, setEnd] = useState(existing?.endTime ?? '');
-  const [location, setLocation] = useState(existing?.location ?? '');
-  const [note, setNote] = useState(existing?.note ?? '');
+  // From the share sheet: title and note filled in, the day left for the person to pick.
+  const [capture] = useState(() => (shared && !id ? takePendingCapture() : null));
+  const [dateChosen, setDateChosen] = useState(!capture || !!capture.date);
+  const [title, setTitle] = useState(existing?.title ?? capture?.title ?? '');
+  const [date, setDate] = useState(existing?.date ?? capture?.date ?? now.date);
+  const [showTime, setShowTime] = useState(!!(existing?.startTime ?? capture?.startTime));
+  const [start, setStart] = useState(existing?.startTime ?? capture?.startTime ?? '');
+  const [end, setEnd] = useState(existing?.endTime ?? capture?.endTime ?? '');
+  const [location, setLocation] = useState(existing?.location ?? capture?.location ?? '');
+  const [note, setNote] = useState(existing?.note ?? capture?.note ?? '');
   const [who, setWho] = useState<Who | null>(null);
   const [clash, setClash] = useState<ClashInfo | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const startRef = useRef<React.ComponentRef<typeof TextInput>>(null);
 
+  // Say what was read from the share, so the person checks it before saving.
+  const foundSummary = useMemo(() => {
+    if (!capture) return null;
+    const bits = [
+      capture.date ? shortDate(capture.date) : null,
+      capture.startTime ? (capture.endTime ? `${capture.startTime}–${capture.endTime}` : capture.startTime) : null,
+      capture.location,
+    ].filter(Boolean);
+    return bits.length ? `Found in what you shared: ${bits.join(', ')}. Check it's right.` : null;
+  }, [capture]);
   const days = useMemo(() => Array.from({ length: 21 }, (_, i) => addDays(now.date, i)), [now.date]);
   const p = partner?.displayName ?? 'your partner';
-  const timeOk = !showTime || ((start === '' || isValidTime(start)) && (end === '' || (isValidTime(end) && start !== '' && end > start)));
-  const canSave = title.trim().length > 0 && timeOk && (existing ? true : who !== null);
+  const timeOk =
+    !showTime ||
+    ((start === '' || isValidTime(start)) && (end === '' || (isValidTime(end) && start !== '' && end > start)));
+  const canSave = title.trim().length > 0 && dateChosen && timeOk && (existing ? true : who !== null);
 
   const close = () => (router.canGoBack() ? router.back() : router.replace('/'));
 
@@ -65,7 +72,7 @@ export default function AddSheet() {
         close();
         showToast('Saved.');
       } else if (r.error.code === 'clash') setClash(r.error.clash ?? null);
-      else if (r.error.code === 'past') setError("That time has already passed.");
+      else if (r.error.code === 'past') setError('That time has already passed.');
       return;
     }
     if (!chosen) return;
@@ -81,7 +88,8 @@ export default function AddSheet() {
     const c = r.value;
     close();
     flash(c.id);
-    const msg = chosen === 'partner' ? `Added · ${p} has it` : chosen === 'me' ? 'Added · You have it' : 'Added · Not decided';
+    const msg =
+      chosen === 'partner' ? `Added · ${p} has it` : chosen === 'me' ? 'Added · You have it' : 'Added · Not decided';
     showToast(msg, [
       { label: 'View', onPress: () => router.push(`/commitment/${c.id}`) },
       { label: 'Undo', onPress: () => run(() => backend.undoCreate(c.id)) },
@@ -90,15 +98,17 @@ export default function AddSheet() {
 
   const saveLabel = existing
     ? 'Save changes'
-    : who === null
-      ? "Choose who's handling it"
-      : who === 'partner'
-        ? clash
-          ? `Add and give to ${p} anyway`
-          : `Add and give to ${p}`
-        : who === 'me'
-          ? "Add, I'll do it"
-          : 'Add as Not decided';
+    : !dateChosen
+      ? 'Pick the day'
+      : who === null
+        ? "Choose who's handling it"
+        : who === 'partner'
+          ? clash
+            ? `Add and give to ${p} anyway`
+            : `Add and give to ${p}`
+          : who === 'me'
+            ? "Add, I'll do it"
+            : 'Add as Not decided';
 
   if (!snapshot || !me) return null;
   const members = snapshot.members;
@@ -109,7 +119,7 @@ export default function AddSheet() {
       <View style={[st.sheet, { paddingBottom: insets.bottom + 16 }]} accessibilityViewIsModal>
         <View style={st.sheetHead}>
           <Text style={st.h1} accessibilityRole="header">
-            {existing ? 'Edit commitment' : 'New commitment'}
+            {existing ? 'Edit commitment' : capture ? 'Add what you shared' : 'New commitment'}
           </Text>
           <Pressable onPress={close} accessibilityRole="button" accessibilityLabel="Close" style={st.closeBtn}>
             <Close />
@@ -127,21 +137,24 @@ export default function AddSheet() {
               placeholder="e.g. Dentist check-up (Maya)"
               placeholderTextColor="#8A938E"
               style={st.input}
-              autoFocus={!existing}
+              autoFocus={!existing && !capture?.title}
               maxLength={200}
             />
           </View>
 
           <View style={{ gap: 8 }}>
             <Text style={st.label}>When?</Text>
+            {!dateChosen ? <Text style={st.hint}>Pick the day it happens.</Text> : null}
+            {foundSummary ? <Text style={st.hint}>{foundSummary}</Text> : null}
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
               {(days.includes(date) ? days : [date, ...days]).map((d) => (
                 <Chip
                   key={d}
                   label={d === now.date || d === addDays(now.date, 1) ? relativeDay(d, now) : shortDate(d)}
-                  selected={d === date}
+                  selected={dateChosen && d === date}
                   onPress={() => {
                     setDate(d);
+                    setDateChosen(true);
                     setClash(null);
                   }}
                 />
@@ -216,11 +229,21 @@ export default function AddSheet() {
             <View style={{ gap: 8 }}>
               <Text style={st.label}>Who's handling it?</Text>
               <View style={{ flexDirection: 'row', gap: 8 }} accessibilityRole="radiogroup">
-                <WhoOption label="Decide later" selected={who === 'later'} onPress={() => { setWho('later'); setClash(null); }} />
+                <WhoOption
+                  label="Decide later"
+                  selected={who === 'later'}
+                  onPress={() => {
+                    setWho('later');
+                    setClash(null);
+                  }}
+                />
                 <WhoOption
                   label="I'll do it"
                   selected={who === 'me'}
-                  onPress={() => { setWho('me'); setClash(null); }}
+                  onPress={() => {
+                    setWho('me');
+                    setClash(null);
+                  }}
                   avatar={<Avatar name={me.displayName} bg={avatarColor(members, me.id)} />}
                 />
                 {partner ? (
@@ -234,7 +257,8 @@ export default function AddSheet() {
               </View>
               {who === 'partner' && !clash ? (
                 <Text style={st.hint}>
-                  {p} is told straight away that it's now theirs. No reply needed, and Can't do it is always one tap away.
+                  {p} is told straight away that it's now theirs. No reply needed, and Can't do it is always one tap
+                  away.
                 </Text>
               ) : null}
             </View>
@@ -359,7 +383,14 @@ const st = StyleSheet.create({
   },
   sheetHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   h1: { fontFamily: font.serif, fontSize: 26, color: color.text },
-  closeBtn: { width: 44, height: 44, borderRadius: 22, backgroundColor: color.secondaryBtn, alignItems: 'center', justifyContent: 'center' },
+  closeBtn: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: color.secondaryBtn,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   label: { fontFamily: font.semibold, fontSize: 14, color: color.textSecondary },
   input: {
     height: 48,

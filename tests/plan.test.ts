@@ -41,7 +41,11 @@ const cm = (o: Partial<NoticeCommitment> = {}): NoticeCommitment => ({
 });
 
 let seq = 0;
-const notice = (kind: PendingNotice['kind'], c: NoticeCommitment | null = cm(), o: Partial<PendingNotice> = {}): PendingNotice => ({
+const notice = (
+  kind: PendingNotice['kind'],
+  c: NoticeCommitment | null = cm(),
+  o: Partial<PendingNotice> = {},
+): PendingNotice => ({
   id: `n${++seq}`,
   kind,
   actorName: 'Priya',
@@ -72,8 +76,14 @@ describe('planDelivery', () => {
   });
 
   it('hides titles on the lock screen when asked', () => {
-    const p = planDelivery(ctx({ hideTitles: true }), [notice('assigned'), notice('declined', cm({ ownerId: null }), { reason: 'Work clash' })]);
-    expect(p.messages.map((m) => m.title).sort()).toEqual(['Priya assigned you a commitment', "Priya can't do a commitment"]);
+    const p = planDelivery(ctx({ hideTitles: true }), [
+      notice('assigned'),
+      notice('declined', cm({ ownerId: null }), { reason: 'Work clash' }),
+    ]);
+    expect(p.messages.map((m) => m.title).sort()).toEqual([
+      'Priya assigned you a commitment',
+      "Priya can't do a commitment",
+    ]);
     expect(p.messages.map((m) => m.body).join(' ')).not.toContain('Work clash');
   });
 
@@ -122,7 +132,11 @@ describe('planDelivery', () => {
 
     const again = planDelivery(ctx({ lastAssignmentSentAt: '2026-11-10T11:55:00Z' }), [notice('assigned')]);
     expect(again.messages).toEqual([]);
-    expect(again.outcomes[0]).toMatchObject({ status: 'held', note: 'batch_window', retryAfter: '2026-11-10T12:05:00.000Z' });
+    expect(again.outcomes[0]).toMatchObject({
+      status: 'held',
+      note: 'batch_window',
+      retryAfter: '2026-11-10T12:05:00.000Z',
+    });
   });
 
   it('never makes an urgent assignment wait for the batch window', () => {
@@ -135,7 +149,11 @@ describe('planDelivery', () => {
   it('caps non-urgent notices at 5 a day, then sends one summary, then only the inbox', () => {
     const many = Array.from({ length: 4 }, (_, i) => notice('edited', cm({ id: `e${i}` })));
     const p = planDelivery(ctx({ sentTodayCount: 3 }), many);
-    expect(p.messages.map((m) => m.title)).toEqual(['Priya edited Dentist', 'Priya edited Dentist', '2 more things from Priya today']);
+    expect(p.messages.map((m) => m.title)).toEqual([
+      'Priya edited Dentist',
+      'Priya edited Dentist',
+      '2 more things from Priya today',
+    ]);
     expect(p.messages[2]).toMatchObject({ isCapSummary: true, data: { kind: 'cap_summary' } });
     expect(p.outcomes.filter((o) => o.status === 'capped')).toHaveLength(2);
 
@@ -195,5 +213,42 @@ describe('planDelivery', () => {
       ['Coming up: Dentist, Tomorrow 10:00', 'assignment_today'],
       ['Still not decided: Dentist, Thu', 'not_decided'],
     ]);
+  });
+});
+
+describe('forwarded email notices (FR12)', () => {
+  const mine = ctx({ memberId: 'priya', partnerName: 'Daniel' });
+
+  it('an emailed assignment says it came from email, and opens the check when a field is unsure', () => {
+    const plain = planDelivery(ctx(), [notice('assigned', cm(), { reason: 'from_email' })]).messages[0];
+    expect(plain).toMatchObject({ title: 'Priya assigned you: Dentist, Sat 10:00', category: 'assignment' });
+    expect(plain.body).toContain('Added by AI from an email they forwarded');
+    const unsure = planDelivery(ctx(), [notice('assigned', cm({ needsCheck: true }), { reason: 'from_email' })])
+      .messages[0];
+    expect(unsure.category).toBe('assignment_check');
+    expect(unsure.body).toContain('check it before Got it');
+  });
+
+  it('tells the forwarder what was added, and what to check', () => {
+    const one = planDelivery(mine, [notice('email_added', cm({ ownerId: null }), { actorName: null, reason: '1' })])
+      .messages[0];
+    expect(one).toMatchObject({ title: 'Added from your email: Dentist, Sat 10:00', category: 'email_added' });
+    const two = planDelivery(mine, [notice('email_added', cm(), { actorName: null, reason: '2:start_time' })])
+      .messages[0];
+    expect(two).toMatchObject({
+      title: '2 events added from your emails',
+      body: "Check time: the email wasn't clear.",
+      category: null,
+    });
+  });
+
+  it('no event found and sender checks push; rejected mail stays in the app', () => {
+    const p = planDelivery(mine, [
+      notice('email_no_event', null, { actorName: null, reason: 'Newsletter' }),
+      notice('email_sender_check', null, { actorName: null, reason: 'priya@work.com' }),
+      notice('email_rejected', null, { actorName: null, reason: 'too_large' }),
+    ]);
+    expect(p.messages.map((m) => m.title)).toEqual(['No event found in: Newsletter', 'Is this your email address?']);
+    expect(p.outcomes.find((o) => o.status === 'skipped')).toBeTruthy();
   });
 });

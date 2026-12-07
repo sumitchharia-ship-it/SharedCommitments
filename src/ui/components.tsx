@@ -1,5 +1,14 @@
 import type { ReactNode } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
+import {
+  ActivityIndicator,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+  type StyleProp,
+  type TextStyle,
+  type ViewStyle,
+} from 'react-native';
 import { gotItState, ownershipState, type LocalNow } from '../domain/rules';
 import type { Commitment, Member, MemberId } from '../domain/types';
 import { initial, timeRange } from './format';
@@ -135,7 +144,10 @@ const buttonStyles: Record<ButtonKind, { box: ViewStyle; text: object }> = {
     box: { backgroundColor: color.secondaryBtn, borderWidth: 1, borderColor: color.secondaryBtnBorder, height: 46 },
     text: { color: color.text, fontSize: 14 },
   },
-  link: { box: { backgroundColor: 'transparent', height: 44 }, text: { color: color.text, textDecorationLine: 'underline' } },
+  link: {
+    box: { backgroundColor: 'transparent', height: 44 },
+    text: { color: color.text, textDecorationLine: 'underline' },
+  },
   'danger-link': {
     box: { backgroundColor: 'transparent', height: 44 },
     text: { color: color.danger, textDecorationLine: 'underline' },
@@ -146,8 +158,34 @@ const buttonStyles: Record<ButtonKind, { box: ViewStyle; text: object }> = {
   },
 };
 
-export function Card({ children, style, dashed }: { children: ReactNode; style?: StyleProp<ViewStyle>; dashed?: boolean }) {
+export function Card({
+  children,
+  style,
+  dashed,
+}: {
+  children: ReactNode;
+  style?: StyleProp<ViewStyle>;
+  dashed?: boolean;
+}) {
   return <View style={[s.card, dashed ? s.cardDashed : null, style]}>{children}</View>;
+}
+
+/** FR12: shown on commitments the AI added from a forwarded email, until either partner edits it. */
+export function AiTag({ long }: { long?: boolean }) {
+  return (
+    <View style={s.aiTag} accessibilityLabel="Added by AI from email">
+      <Text style={s.aiTagText}>{long ? '✦ Added by AI from email' : '✦ AI'}</Text>
+    </View>
+  );
+}
+
+/** "08:30?" with a dashed underline: a value the AI was unsure of. */
+export function Unsure({ children, style }: { children: ReactNode; style?: StyleProp<TextStyle> }) {
+  return (
+    <Text style={[style, s.unsure]} accessibilityLabel={`${String(children)}, not sure, check it`}>
+      {children}?
+    </Text>
+  );
 }
 
 /** One row in Upcoming: time, title + status line, owner on the right. State is never colour alone. */
@@ -183,7 +221,9 @@ export function CommitmentRow({
   } else if (state === 'assigned' && ack === 'waiting') {
     status =
       c.ownerId === viewer ? (
-        <Text style={[s.rowSub, { color: color.primaryDark, fontFamily: font.semibold }]}>New for you · tap Got it</Text>
+        <Text style={[s.rowSub, { color: color.primaryDark, fontFamily: font.semibold }]}>
+          {Object.keys(c.aiFlags).length ? 'New for you · check it, then Got it' : 'New for you · tap Got it'}
+        </Text>
       ) : (
         <View style={s.inline}>
           <Clock />
@@ -215,6 +255,15 @@ export function CommitmentRow({
     );
   }
 
+  if (c.aiCreated) {
+    status = (
+      <View style={[s.inline, { gap: 6 }]}>
+        <AiTag />
+        <View style={{ flexShrink: 1 }}>{status}</View>
+      </View>
+    );
+  }
+
   const right =
     state === 'not_decided' ? (
       <NotDecidedPill />
@@ -238,7 +287,11 @@ export function CommitmentRow({
         pressed ? { opacity: 0.85 } : null,
       ]}
     >
-      <Text style={[s.rowTime, !c.startTime && s.rowAllDay]}>{c.startTime ?? 'All day'}</Text>
+      {c.startTime && c.aiFlags.start_time ? (
+        <Unsure style={[s.rowTime, { width: 54 }]}>{c.startTime}</Unsure>
+      ) : (
+        <Text style={[s.rowTime, !c.startTime && s.rowAllDay]}>{c.startTime ?? 'All day'}</Text>
+      )}
       <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
         <Text style={s.rowTitle} numberOfLines={2}>
           {c.title}
@@ -301,4 +354,17 @@ export const s = StyleSheet.create({
   rowTitle: { fontFamily: font.semibold, fontSize: 15, color: color.text },
   rowSub: { fontFamily: font.regular, fontSize: 13, color: color.muted },
   inline: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  aiTag: {
+    alignSelf: 'flex-start',
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: 8,
+    backgroundColor: color.aiBg,
+  },
+  aiTagText: { fontFamily: font.bold, fontSize: 11, color: color.aiText },
+  unsure: {
+    textDecorationLine: 'underline',
+    textDecorationStyle: 'dashed',
+    textDecorationColor: color.notDecidedBorder,
+  },
 });

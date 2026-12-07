@@ -3,6 +3,7 @@ import { Pressable, ScrollView, Share, StyleSheet, Switch, Text, View } from 're
 import type { NotificationSettings } from '../data/backend';
 import { DemoBackend } from '../data/demoBackend';
 import { SupabaseBackend } from '../data/supabaseBackend';
+import { ForwardCard } from '../forwarding/ForwardCard';
 import { shareMessage } from '../invite/link';
 import { EMAIL_SWITCH_MESSAGE, requestPushPrimer } from '../notify/NotifyHost';
 import { forgetThisDevice, turnOnPush } from '../notify/push';
@@ -81,6 +82,8 @@ export function YouScreen() {
           </View>
         </Card>
       ) : null}
+
+      <ForwardCard />
 
       <NotificationsCard />
 

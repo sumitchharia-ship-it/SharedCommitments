@@ -70,6 +70,19 @@ npm run typecheck
 - **After saving** (FR1): the sheet closes, the row highlights, "Added · Daniel has it" with View and Undo. Undo within the window means the partner is never told (the notice waits in the outbox).
 - **Delete / Restore** (7 days), **Mark done**, **stale-write protection** (a version number on every item).
 
+## Share to TeamHome
+
+From Mail, Messages, WhatsApp, Safari or any app, Share → **Add to TeamHome** (iPhone) or **TeamHome**
+(Android) opens the Add sheet with the title filled in from what was shared. TeamHome also reads the day
+("Sat 12 Dec", "19/12", "tomorrow", "next Monday"), the time or time range ("10:00", "3pm", "9am-12pm") and the place
+("at Bright Smile Dental", "Where: …") on the phone, with no AI, fills them in and says what it found so the person can
+check it. Anything it can't find is left to fill in. Other lines and links go in the note. A share before sign-in
+waits until the space is open.
+
+It needs the app's own build (not Expo Go, not the web). On iPhone the share extension uses the App Group
+`group.app.teamhome`, which needs the paid Apple Developer account; EAS sets it up during `eas build`.
+Logic: `src/share/capture.ts`; wiring: `src/app/_layout.tsx` (expo-share-intent).
+
 ## Notifications
 
 Changes the partner needs to know about are queued in `notification_outbox`
@@ -110,7 +123,45 @@ and a nudge to both of you when something is still Not decided 48 hours on.
 `delivery_log` records every push and email sent, with any error. Failed
 sends retry with backoff and give up after 5 attempts.
 
+## Email forwarding (FR12)
+
+Everyone gets a private address like `priya-7k2fq9x3@in.teamhome.app` (You >
+Forward emails). Forward a school, clinic or booking email to it and
+TeamHome adds what's in it for both of you, labelled "Added by AI from
+email" until either of you edits it. Type "Daniel" or "me" above the
+forwarded email to say who has it; otherwise it's Not decided.
+
+- A calendar invitation (.ics) is read directly. Anything else is read by Claude (`supabase/functions/_shared/extract.ts`).
+- Fields the AI wasn't sure of show as "08:30?". Check shows the sentence from the email and the other choices; the owner's Got it waits for the check.
+- Mail is accepted from your sign-in address. Mail from another address waits, and You asks "Is this your address?" (yes reads it now and from then on).
+- The email is deleted once read, and after 7 days at most; only the sentence behind an unsure field is kept, for 7 days at most.
+- 50 emails a day, 10 MB each. Spoofed mail (no SPF or DKIM pass) is turned away.
+
+**Set it up**
+
+1. An inbound email service. These steps use [Postmark](https://postmarkapp.com) inbound:
+   point an MX record for a subdomain (e.g. `in.yourdomain`) at `inbound.postmarkapp.com`,
+   add it as the inbound domain, and set the inbound webhook to
+   `https://teamhome:<INBOUND_SECRET>@<project-ref>.supabase.co/functions/v1/inbound-email`.
+2. A Claude API key from [console.anthropic.com](https://console.anthropic.com). The PRD asks for a
+   provider that keeps no data: ask Anthropic to turn on zero data retention for that organization.
+3. Deploy and set secrets:
+   ```bash
+   supabase functions deploy inbound-email --no-verify-jwt
+   supabase secrets set INBOUND_SECRET=<long random string> ANTHROPIC_API_KEY=<key>
+   # optional: AI_MODEL (default claude-opus-5-5)
+   ```
+4. Tell the app the inbound domain: `EXPO_PUBLIC_INBOUND_DOMAIN=in.yourdomain` in `.env`.
+5. Schedule the sweep every minute (reads emails released by "Yes, it's mine" and any a stopped reader left):
+   ```sql
+   select cron.schedule('inbound-email-sweep', '* * * * *', $$
+     select net.http_post(
+       url := 'https://<project-ref>.supabase.co/functions/v1/inbound-email?sweep=1',
+       headers := jsonb_build_object('Authorization', 'Bearer <CRON_SECRET>')
+     );
+   $$);
+   ```
+
 ## Not in this first cut
 
-Week view, share-sheet
-capture, repeating items, own-calendar connect (FR13) and AI email capture (FR12).
+Repeating items, own-calendar connect (FR13) and AI for share-sheet capture.

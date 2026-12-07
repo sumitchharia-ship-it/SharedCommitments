@@ -1,8 +1,9 @@
 import { CoupleStore, type OwnerChange } from '../domain/engine';
 import { localNow } from '../domain/rules';
-import type { CommitmentPatch, MemberId, NewCommitment } from '../domain/types';
+import type { AiField, CommitmentPatch, MemberId, NewCommitment } from '../domain/types';
+import { forwardingAddress } from '../forwarding/info';
 import { copyFor, type Category, type PendingNotice } from '../../supabase/functions/_shared/plan';
-import type { Backend, NotificationSettings, Snapshot } from './backend';
+import type { Backend, ForwardingInfo, NotificationSettings, Snapshot } from './backend';
 
 const defaultSettings = (): NotificationSettings => ({
   hideTitles: false,
@@ -70,6 +71,26 @@ export function seededStore(at: Date = new Date(), timezone = deviceTimezone()):
   const visit = d.create({ title: 'Plan parent visit', date: addDays(today, 4), startTime: '14:00', who: 'me' });
   d.requestHandoff(visit.id, visit.version, 'Client trip moved to Friday.');
   p.create({ title: "Vet: Biscuit's booster", date: addDays(today, 6), startTime: '09:15', who: 'later' });
+  // FR12: Priya forwarded the school's email with "Daniel" typed above it.
+  const trip = p.create({
+    title: 'Year 3 trip to the Science Museum',
+    date: addDays(today, 3),
+    startTime: '08:30',
+    location: 'Science Museum',
+    note: 'Packed lunch, no fizzy drinks. School jumper.',
+    who: 'partner',
+  });
+  Object.assign(store.get(trip.id)!, {
+    source: 'email_forward',
+    aiCreated: true,
+    aiFlags: {
+      start_time: {
+        reason: 'More than one in the email',
+        sentence: 'Please drop children at the main gate by 8:30 (8:15 for those on the coach list).',
+        alternatives: ['08:15'],
+      },
+    },
+  });
   // Seeded notices are not real; start the outbox empty.
   store.state.outbox = [];
   store.clock = () => new Date();
@@ -144,6 +165,91 @@ export class DemoBackend implements Backend {
   restore = (id: string) => this.run(() => this.ops.restore(id));
   setDone = (id: string, v: number, d: boolean) => this.run(() => this.ops.setDone(id, v, d));
 
+  checkAiField = (id: string, v: number, f: AiField, value: string | null = null) =>
+    this.run(() => this.ops.checkAiField(id, v, f, value));
+
+  // --- Email forwarding (FR12), pretend ---
+  private fwd = new Map<MemberId, ForwardingInfo>();
+  private myForwarding(): ForwardingInfo {
+    if (!this.fwd.has(this.viewAs)) {
+      const priya = this.viewAs === DEMO_PRIYA;
+      this.fwd.set(this.viewAs, {
+        address: forwardingAddress(priya ? 'priya' : 'daniel', priya ? '7k2fq9x3' : 'm4hw8rt2'),
+        accountEmail: priya ? 'priya@example.com' : 'daniel@example.com',
+        senders: [],
+        pendingSenders: priya
+          ? [
+              {
+                id: 'held1',
+                from: 'priya.shah@work-mail.com',
+                subject: 'Swimming gala on Saturday',
+                receivedAt: new Date().toISOString(),
+              },
+            ]
+          : [],
+        gmailCode: null,
+        recent: priya
+          ? [
+              {
+                subject: 'Year 3 trip: letter to parents',
+                status: 'done',
+                reason: null,
+                events: 1,
+                receivedAt: new Date().toISOString(),
+              },
+            ]
+          : [],
+      });
+    }
+    return this.fwd.get(this.viewAs)!;
+  }
+  async forwarding() {
+    return structuredClone(this.myForwarding());
+  }
+  async regenerateForwardingAddress() {
+    const f = this.myForwarding();
+    const token = Math.random()
+      .toString(36)
+      .replace(/[^a-z2-9]/g, '')
+      .padEnd(8, 'x')
+      .slice(0, 8);
+    f.address = f.address.replace(/-[a-z0-9]{8}@/, `-${token}@`);
+    return this.forwarding();
+  }
+  async removeSender(email: string) {
+    const f = this.myForwarding();
+    f.senders = f.senders.filter((s) => s !== email);
+    return this.forwarding();
+  }
+  async answerSenderCheck(id: string, mine: boolean) {
+    const f = this.myForwarding();
+    const held = f.pendingSenders.find((p) => p.id === id);
+    if (!held) return this.forwarding();
+    f.pendingSenders = f.pendingSenders.filter((p) => p.from !== held.from);
+    if (mine) {
+      f.senders.push(held.from);
+      // Pretend the AI read it.
+      const now = localNow(this.store.state.space.timezone);
+      const c = this.ops.create({
+        title: 'Swimming gala',
+        date: nextSaturday(now.date),
+        startTime: '09:00',
+        location: 'Leisure centre',
+        who: 'later',
+      });
+      Object.assign(this.store.get(c.id)!, { source: 'email_forward', aiCreated: true });
+      f.recent.unshift({
+        subject: held.subject,
+        status: 'done',
+        reason: null,
+        events: 1,
+        receivedAt: new Date().toISOString(),
+      });
+      this.emit();
+    }
+    return this.forwarding();
+  }
+
   private mySettings(): NotificationSettings {
     if (!this.settings.has(this.viewAs)) this.settings.set(this.viewAs, defaultSettings());
     return this.settings.get(this.viewAs)!;
@@ -187,7 +293,10 @@ export class DemoBackend implements Backend {
     const settings = this.mySettings();
     const now = localNow(st.space.timezone);
     const out: { id: string; title: string; body: string; category: Category | null }[] = [];
-    const mine = st.outbox.filter((n) => n.recipientId === me).slice(-limit).reverse();
+    const mine = st.outbox
+      .filter((n) => n.recipientId === me)
+      .slice(-limit)
+      .reverse();
     for (const n of mine) {
       const c = n.commitmentId ? st.commitments.find((x) => x.id === n.commitmentId) : undefined;
       const notice: PendingNotice = {
@@ -231,4 +340,10 @@ export class DemoBackend implements Backend {
     }
     return out;
   }
+}
+
+function nextSaturday(date: string): string {
+  const d = new Date(`${date}T12:00:00Z`);
+  const add = (6 - d.getUTCDay() + 7) % 7 || 7;
+  return addDays(date, add);
 }

@@ -38,7 +38,12 @@ export type NoticeKind =
   | 'deleted'
   | 'partner_joined'
   | 'reminder'
-  | 'not_decided';
+  | 'not_decided'
+  // Email forwarding (FR12), to the forwarder about their own email.
+  | 'email_added'
+  | 'email_no_event'
+  | 'email_sender_check'
+  | 'email_rejected';
 
 export interface NoticeCommitment {
   id: string;
@@ -52,6 +57,8 @@ export interface NoticeCommitment {
   needsGotIt: boolean;
   gotIt: boolean;
   deleted: boolean;
+  /** Added by AI from an email with a field still to check (FR12). */
+  needsCheck?: boolean;
 }
 
 export interface PendingNotice {
@@ -87,7 +94,14 @@ export interface RecipientContext {
   lastAssignmentSentAt: string | null;
 }
 
-export type Category = 'assignment' | 'assignment_today' | 'handoff' | 'time_changed' | 'not_decided';
+export type Category =
+  | 'assignment'
+  | 'assignment_today'
+  | 'assignment_check'
+  | 'handoff'
+  | 'time_changed'
+  | 'not_decided'
+  | 'email_added';
 
 export interface OutgoingMessage {
   channel: 'push' | 'email';
@@ -136,7 +150,10 @@ function dayIndex(date: string): number {
 }
 
 /** Minutes from local now until the commitment starts (all-day = start of its day). */
-export function minutesUntil(c: Pick<NoticeCommitment, 'date' | 'startTime'>, now: { date: string; time: string }): number {
+export function minutesUntil(
+  c: Pick<NoticeCommitment, 'date' | 'startTime'>,
+  now: { date: string; time: string },
+): number {
   const days = dayIndex(c.date) - dayIndex(now.date);
   return days * 1440 + (c.startTime ? toMinutes(c.startTime) : 0) - toMinutes(now.time);
 }
@@ -193,13 +210,30 @@ export function copyFor(n: PendingNotice, ctx: RecipientContext): Copy {
   const reason = n.reason && !hide ? ` "${n.reason}"` : '';
   switch (n.kind) {
     case 'assigned':
+      if (n.reason === 'from_email') {
+        return c?.needsCheck
+          ? {
+              title: hide ? `${who} assigned you a commitment` : `${who} assigned you: ${what}`,
+              body: "Added by AI from an email they forwarded. The email wasn't clear on one detail, so check it before Got it.",
+              category: 'assignment_check',
+            }
+          : {
+              title: hide ? `${who} assigned you a commitment` : `${who} assigned you: ${what}`,
+              body: "Added by AI from an email they forwarded. It's yours. Tap Got it so they know you've seen it.",
+              category: onDay ? 'assignment_today' : 'assignment',
+            };
+      }
       return {
         title: hide ? `${who} assigned you a commitment` : `${who} assigned you: ${what}`,
         body: "It's yours. No reply needed. Tap Got it so they know you've seen it.",
         category: onDay ? 'assignment_today' : 'assignment',
       };
     case 'withdrawn':
-      return { title: `${who} changed who has ${thing}`, body: "It's no longer yours. Nothing needed from you.", category: null };
+      return {
+        title: `${who} changed who has ${thing}`,
+        body: "It's no longer yours. Nothing needed from you.",
+        category: null,
+      };
     case 'declined':
       return {
         title: `${who} can't do ${what}`,
@@ -213,14 +247,24 @@ export function copyFor(n: PendingNotice, ctx: RecipientContext): Copy {
         category: 'handoff',
       };
     case 'handoff_cancelled':
-      return { title: `${who} is keeping ${thing}`, body: 'They cancelled the handoff request. Nothing needed from you.', category: null };
+      return {
+        title: `${who} is keeping ${thing}`,
+        body: 'They cancelled the handoff request. Nothing needed from you.',
+        category: null,
+      };
     case 'handoff_accepted':
       return { title: `${who} took ${thing}`, body: "It's theirs now.", category: null };
     case 'handoff_declined':
-      return { title: `${who} can't take ${thing}`, body: "It's still yours. You can hand it back if you can't do it.", category: null };
+      return {
+        title: `${who} can't take ${thing}`,
+        body: "It's still yours. You can hand it back if you can't do it.",
+        category: null,
+      };
     case 'time_changed':
       return {
-        title: hide ? `${who} changed the time of a commitment` : `${who} moved ${c?.title} to ${c ? whenText(c, ctx.now) : ''}`,
+        title: hide
+          ? `${who} changed the time of a commitment`
+          : `${who} moved ${c?.title} to ${c ? whenText(c, ctx.now) : ''}`,
         body: "It's still yours. Tap Got it so they know you've seen the new time.",
         category: 'time_changed',
       };
@@ -229,12 +273,24 @@ export function copyFor(n: PendingNotice, ctx: RecipientContext): Copy {
     case 'deleted':
       return { title: `${who} deleted ${thing}`, body: 'You can restore it from the app for 7 days.', category: null };
     case 'partner_joined':
-      return { title: `${who} joined ${ctx.spaceName}`, body: 'Anything you gave them is waiting in their Needs action.', category: null };
+      return {
+        title: `${who} joined ${ctx.spaceName}`,
+        body: 'Anything you gave them is waiting in their Needs action.',
+        category: null,
+      };
     case 'reminder':
       if (c?.handoffPending) {
         return c.ownerId === ctx.memberId
-          ? { title: `${thing} is coming up and still yours`, body: `${ctx.partnerName} hasn't answered your handoff request yet.`, category: null }
-          : { title: `Still waiting for you: take over ${thing}?`, body: `${ctx.partnerName} keeps it until you decide.`, category: 'handoff' };
+          ? {
+              title: `${thing} is coming up and still yours`,
+              body: `${ctx.partnerName} hasn't answered your handoff request yet.`,
+              category: null,
+            }
+          : {
+              title: `Still waiting for you: take over ${thing}?`,
+              body: `${ctx.partnerName} keeps it until you decide.`,
+              category: 'handoff',
+            };
       }
       return {
         title: `Coming up: ${what}`,
@@ -247,15 +303,60 @@ export function copyFor(n: PendingNotice, ctx: RecipientContext): Copy {
         body: 'Nobody has this yet. Take it, or give it to your partner.',
         category: 'not_decided',
       };
+    case 'email_added': {
+      // reason "2" or "2:start_time": how many, and the first field to check.
+      const [countText, field] = (n.reason ?? '1').split(':');
+      const count = Number(countText) || 1;
+      const check = field ? (FIELD_CHECK[field] ?? 'Check it') : null;
+      const title =
+        count === 1
+          ? hide
+            ? 'Added from your email'
+            : `Added from your email: ${what}`
+          : `${count} events added from your emails`;
+      if (check) return { title, body: `${check}: the email wasn't clear.`, category: null };
+      return {
+        title,
+        body:
+          count === 1
+            ? 'Labeled "Added by AI". Edit or delete it if anything is off.'
+            : 'Labeled "Added by AI". Open to check them.',
+        category: count === 1 ? 'email_added' : null,
+      };
+    }
+    case 'email_no_event':
+      return {
+        title: hide ? 'No event found in your email' : `No event found in: ${n.reason ?? 'your email'}`,
+        body: 'Nothing was added. Open TeamHome to add it yourself.',
+        category: null,
+      };
+    case 'email_sender_check':
+      return {
+        title: 'Is this your email address?',
+        body: `TeamHome got an email from ${n.reason}. Open You to say if it's yours, then it will be read.`,
+        category: null,
+      };
+    case 'email_rejected':
+      return { title: 'An email was not read', body: 'Open You to see why.', category: null };
   }
 }
+
+const FIELD_CHECK: Record<string, string> = {
+  title: 'Check the name',
+  date: 'Check the day',
+  start_time: 'Check time',
+  end_time: 'Check end time',
+  location: 'Check place',
+};
 
 // ---------------------------------------------------------------------------
 
 /** Is this notice still worth sending, given the commitment as it is now? */
 function stillRelevant(n: PendingNotice, ctx: RecipientContext): boolean {
   const c = n.commitment;
-  if (n.kind === 'partner_joined') return true;
+  if (n.kind === 'partner_joined' || n.kind === 'email_no_event' || n.kind === 'email_sender_check') return true;
+  // In the app only (FR12 matrix): TeamHome shows it under Forward emails.
+  if (n.kind === 'email_rejected') return false;
   if (!c) return false;
   if (c.deleted) return n.kind === 'deleted';
   if (n.kind === 'deleted') return false; // restored since
@@ -320,14 +421,25 @@ export function planDelivery(ctx: RecipientContext, notices: PendingNotice[]): D
     }
     const startsBeforeQuietEnds = n.commitment ? minutesUntil(n.commitment, ctx.now) < quietLeft : false;
     if (startsBeforeQuietEnds) ready.push({ n, silent: true });
-    else outcomes.push({ id: n.id, status: 'held', retryAfter: addMinutesIso(ctx.nowIso, quietLeft), note: 'quiet_hours' });
+    else
+      outcomes.push({
+        id: n.id,
+        status: 'held',
+        retryAfter: addMinutesIso(ctx.nowIso, quietLeft),
+        note: 'quiet_hours',
+      });
   }
 
   // Batching window for assignments.
   const assigned = ready.filter((r) => r.n.kind === 'assigned');
   const others = ready.filter((r) => r.n.kind !== 'assigned');
-  const sinceLast = ctx.lastAssignmentSentAt ? (Date.parse(ctx.nowIso) - Date.parse(ctx.lastAssignmentSentAt)) / 60_000 : Infinity;
-  const units: { notices: PendingNotice[]; silent: boolean }[] = others.map((r) => ({ notices: [r.n], silent: r.silent }));
+  const sinceLast = ctx.lastAssignmentSentAt
+    ? (Date.parse(ctx.nowIso) - Date.parse(ctx.lastAssignmentSentAt)) / 60_000
+    : Infinity;
+  const units: { notices: PendingNotice[]; silent: boolean }[] = others.map((r) => ({
+    notices: [r.n],
+    silent: r.silent,
+  }));
   if (assigned.length) {
     const urgentOnes = assigned.filter((r) => isUrgent(r.n, ctx));
     const rest = assigned.filter((r) => !isUrgent(r.n, ctx));

@@ -116,15 +116,17 @@ export function AppProvider({ backend, children }: { backend: Backend; children:
         const p = partner?.displayName ?? 'Your partner';
         const messages: Partial<Record<DomainError['code'], string>> = {
           stale: `${p} just updated this. Here's the latest.`,
-          offline: "You're offline. Ownership changes need a connection so you both see the same thing. Nothing has changed.",
+          offline:
+            "You're offline. Ownership changes need a connection so you both see the same thing. Nothing has changed.",
           on_the_day: "It's today, so it can't go back to Not decided. You can still ask to hand it off.",
           past: 'This has already happened.',
           not_allowed: 'That changed in the meantime. Here is the latest.',
           not_found: 'This was deleted or moved.',
           invalid: 'Something in that is not quite right. Check the title, date and time.',
+          needs_check: "The email wasn't clear on one detail. Check it first, then tap Got it.",
         };
         if (error.code !== 'clash' && messages[error.code]) showToast(messages[error.code]!);
-        if (['stale', 'not_allowed', 'not_found'].includes(error.code)) await refresh();
+        if (['stale', 'not_allowed', 'not_found', 'needs_check'].includes(error.code)) await refresh();
         return { ok: false as const, error };
       }
     },

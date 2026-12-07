@@ -5,7 +5,14 @@
  * All I/O comes in through `deps`, so the same code runs in the Edge Function
  * (index.ts, with Supabase + Expo + Resend) and in tests (PGlite + fakes).
  */
-import { planDelivery, type Category, type OutgoingMessage, type Outcome, type PendingNotice, type RecipientContext } from './plan.ts';
+import {
+  planDelivery,
+  type Category,
+  type OutgoingMessage,
+  type Outcome,
+  type PendingNotice,
+  type RecipientContext,
+} from './plan.ts';
 
 export interface ExpoMessage {
   to: string;
@@ -84,10 +91,18 @@ export function emailFor(m: OutgoingMessage, to: string, link: string): EmailMes
 
 export async function runDelivery(deps: WorkerDeps): Promise<RunSummary> {
   const reminders = await deps.rpc<number>('enqueue_due_reminders');
+  // FR12 privacy: forwarded email waiting over 7 days, and old source sentences, are deleted.
+  await deps.rpc('purge_email_data').catch(() => {});
   const claimed = (await deps.rpc<Claimed[]>('claim_deliveries', { p_limit: 500 })) ?? [];
   const outcomes: (Outcome & { error?: string })[] = [];
   const sent: SentRow[] = [];
-  const summary: RunSummary = { reminders: reminders ?? 0, recipients: claimed.length, pushes: 0, emails: 0, failed: 0 };
+  const summary: RunSummary = {
+    reminders: reminders ?? 0,
+    recipients: claimed.length,
+    pushes: 0,
+    emails: 0,
+    failed: 0,
+  };
 
   for (const { context, notices } of claimed) {
     const plan = planDelivery(context, notices ?? []);
@@ -144,7 +159,8 @@ export async function runDelivery(deps: WorkerDeps): Promise<RunSummary> {
     }
 
     for (const o of plan.outcomes) {
-      if (failedIds.has(o.id) && o.status === 'sent') outcomes.push({ id: o.id, status: 'failed', error: 'send failed' });
+      if (failedIds.has(o.id) && o.status === 'sent')
+        outcomes.push({ id: o.id, status: 'failed', error: 'send failed' });
       else outcomes.push(o);
     }
   }

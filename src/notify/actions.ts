@@ -16,6 +16,10 @@ export const NOTIFICATION_ACTIONS = {
   decline: 'decline',
   take: 'take',
   give: 'give',
+  // FR12
+  check: 'check',
+  edit: 'edit',
+  delete: 'delete',
 } as const;
 
 export type NotificationActionId = (typeof NOTIFICATION_ACTIONS)[keyof typeof NOTIFICATION_ACTIONS];
@@ -39,11 +43,19 @@ export async function handleNotificationAction(
   data: { commitmentId?: string | null; kind?: string } | undefined,
 ): Promise<ActionResult> {
   const id = data?.commitmentId ?? null;
-  if (!id) return { kind: 'open', path: '/?tab=inbox' };
+  if (!id) {
+    // FR12: "No event found" offers adding it by hand; sender questions live under You.
+    if (data?.kind === 'email_no_event') return { kind: 'open', path: '/add' };
+    if (data?.kind === 'email_sender_check' || data?.kind === 'email_rejected')
+      return { kind: 'open', path: '/?tab=you' };
+    return { kind: 'open', path: '/?tab=inbox' };
+  }
   if (actionId === NOTIFICATION_ACTIONS.cantDoIt) return { kind: 'open', path: `/cant-do/${id}` };
   if (actionId === NOTIFICATION_ACTIONS.askHandoff) return { kind: 'open', path: `/cant-do/${id}?mode=ask` };
+  if (actionId === NOTIFICATION_ACTIONS.check) return { kind: 'open', path: `/commitment/${id}?check=1` };
+  if (actionId === NOTIFICATION_ACTIONS.edit) return { kind: 'open', path: `/add?id=${id}` };
   const needed = NEEDS[actionId];
-  if (!needed) return { kind: 'open', path: `/commitment/${id}` };
+  if (!needed && actionId !== NOTIFICATION_ACTIONS.delete) return { kind: 'open', path: `/commitment/${id}` };
 
   const snap = await backend.load();
   const c = snap?.commitments.find((x) => x.id === id);
@@ -54,6 +66,18 @@ export async function handleNotificationAction(
     message: `${partner} just updated this. Here's the latest.`,
   });
   if (!snap || !c || c.deletedAt) return changed();
+  // FR12: Got it on something the AI was unsure of opens the check instead of completing silently.
+  if (actionId === NOTIFICATION_ACTIONS.gotIt && Object.keys(c.aiFlags ?? {}).length) {
+    return { kind: 'open', path: `/commitment/${id}?check=1` };
+  }
+  if (actionId === NOTIFICATION_ACTIONS.delete) {
+    try {
+      await backend.remove(c.id, c.version);
+      return { kind: 'done', message: 'Deleted. You can restore it from the app for 7 days.', commitmentId: c.id };
+    } catch {
+      return changed();
+    }
+  }
   const now = localNow(snap.space.timezone);
   if (!availableActions(c, snap.me, now).includes(needed)) return changed();
 
