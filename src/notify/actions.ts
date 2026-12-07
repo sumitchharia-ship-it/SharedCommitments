@@ -7,6 +7,7 @@
 import type { Backend } from '../data/backend';
 import { availableActions, localNow, type Action } from '../domain/rules';
 import { DomainError } from '../domain/types';
+import { track } from '../telemetry/track';
 
 export const NOTIFICATION_ACTIONS = {
   gotIt: 'got_it',
@@ -85,6 +86,7 @@ export async function handleNotificationAction(
     switch (actionId) {
       case 'got_it':
         await backend.gotIt(c.id, c.version);
+        track('got_it_tapped', { surface: 'lock_screen' });
         return { kind: 'done', message: `Got it. ${partner} can see it's covered.`, commitmentId: c.id };
       case 'accept':
         await backend.acceptHandoff(c.id, c.version);
@@ -101,6 +103,9 @@ export async function handleNotificationAction(
     }
   } catch (e) {
     // A clash on Give (partner busy then) needs the warning, which only the app can show.
+    track('notification_action_failed', {
+      reason: e instanceof DomainError ? (e.code === 'clash' ? 'clash' : e.code) : 'offline',
+    });
     if (e instanceof DomainError && e.code === 'clash') return { kind: 'open', path: `/commitment/${id}` };
     return changed();
   }

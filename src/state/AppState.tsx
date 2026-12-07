@@ -38,6 +38,9 @@ interface AppState {
   /** Your own calendar (FR13); null until loaded or in no space. */
   calendar: CalendarStatus | null;
   refreshCalendar: () => Promise<void>;
+  /** You > Usage data. On by default; off stops all usage tracking from this phone. */
+  usageSharing: boolean | null;
+  setUsageSharing: (on: boolean) => Promise<void>;
 }
 
 const Ctx = createContext<AppState | null>(null);
@@ -102,6 +105,32 @@ export function AppProvider({ backend, children }: { backend: Backend; children:
     if (meId) refreshCalendar();
     else setCalendar(null);
   }, [meId, partnerJoined, refreshCalendar]);
+
+  // null until known.
+  const [usageSharing, setUsageSharingState] = useState<boolean | null>(null);
+  useEffect(() => {
+    if (!meId) return;
+    let live = true;
+    backend
+      .usageSharing()
+      .then((on) => live && setUsageSharingState(on))
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [backend, meId]);
+  const setUsageSharing = useCallback(
+    async (on: boolean) => {
+      setUsageSharingState(on);
+      try {
+        setUsageSharingState(await backend.setUsageSharing(on));
+      } catch {
+        setUsageSharingState(!on);
+        throw new DomainError('offline');
+      }
+    },
+    [backend],
+  );
   const partner = snapshot?.members.find((m) => m.id !== snapshot.me) ?? null;
 
   const hideToast = useCallback(() => {
@@ -168,6 +197,8 @@ export function AppProvider({ backend, children }: { backend: Backend; children:
     flash,
     calendar,
     refreshCalendar,
+    usageSharing,
+    setUsageSharing,
   };
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

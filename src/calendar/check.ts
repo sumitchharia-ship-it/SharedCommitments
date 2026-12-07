@@ -6,6 +6,7 @@
 import type { Backend, BusyAnswer, CalendarStatus } from '../data/backend';
 import { busyText, firstOverlap, windowOf } from '../../supabase/functions/_shared/calendar';
 import { phoneBusy, phoneCalendarSupported } from './apple';
+import { track } from '../telemetry/track';
 
 export const BUSY_TIMEOUT_MS = 2000;
 
@@ -84,7 +85,10 @@ export async function checkBusy(opts: {
     if (opts.memberId === opts.me && !opts.myCalendar?.provider) return { status: 'not_connected' };
     return opts.backend.busyAt(opts.memberId, w.start.toISOString(), w.end.toISOString());
   };
+  const started = Date.now();
   const a = await timeout(ask(), opts.timeoutMs ?? BUSY_TIMEOUT_MS, { status: 'failed' } as BusyAnswer);
+  // FR13 targets: answers within 1 second in 95% of cases, under 1% fail. Times and result only.
+  if (a.status !== 'not_connected') track('freebusy_check', { result: a.status, latency_ms: Date.now() - started });
   const asOf = 'asOf' in a ? a.asOf : undefined;
   const now = opts.now ?? new Date();
   if (a.status === 'busy') {

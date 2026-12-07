@@ -9,6 +9,7 @@ import { whenShort } from '../ui/format';
 import { Check } from '../ui/icons';
 import { color, font } from '../ui/theme';
 import { useActions } from './actions';
+import { track } from '../telemetry/track';
 
 const HEADINGS: Record<InboxReason, string> = {
   handoff_request: 'HANDOFF REQUESTS',
@@ -104,7 +105,16 @@ function InboxCard({ c, reason }: { c: Commitment; reason: InboxReason }) {
           </View>
         </Pressable>
         <View style={st.twoUp}>
-          <Button title="Got it" kind="primary" height={46} style={{ flex: 1 }} onPress={() => a.gotIt(c)} />
+          <Button
+            title="Got it"
+            kind="primary"
+            height={46}
+            style={{ flex: 1 }}
+            onPress={() => {
+              track('got_it_tapped', { surface: 'inbox' });
+              a.gotIt(c);
+            }}
+          />
           {onDay ? (
             <Button title="Ask to hand off" kind="secondary" style={{ flex: 1 }} onPress={() => router.push(`/cant-do/${c.id}`)} />
           ) : (

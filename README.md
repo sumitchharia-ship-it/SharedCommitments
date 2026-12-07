@@ -199,6 +199,38 @@ rest use Google.
 
 The iPhone calendar needs the app's own build (not Expo Go); the permission text is in `app.json`.
 
+## Usage tracking (PRD section 8)
+
+Measures the beta against the PRD's hypotheses (H1-H12), metrics, guardrails and North Star, and answers
+"who is doing what" per household. IDs and metadata only, never content.
+
+- **From the server's own records** (no extra work for the app): every ownership change already goes into
+  `commitment_events`; each row now also records the owner it left, whether both partners know who has it (volunteered,
+  or assigned and Got it) and, for edits, which fields changed (names only). Ownership coverage, Got it times, handoffs,
+  Needs action, load share, invites, forwarding, AI accuracy and calendars all come from there.
+- **From the phone** (`src/telemetry/`): opening the app (and whether notifications are allowed), which tab, the
+  List / Week switch, Got it and where it was tapped, tapped notifications, clash warnings and the choice made, invites
+  shared, forwarding address copied, calendar connect results, free/busy check speed. The server keeps an event only if
+  it is in `analytics.event_catalog` and every property is a true/false, a number or a short lowercase word, so a title,
+  note, place, name or email address can't be stored even by mistake.
+- **Switch:** You > Privacy > Share usage data (on by default). Off stops tracking from the phone and the server drops
+  that person's events. Demo mode never sends anything.
+
+**See the numbers:** Supabase > SQL Editor, then run one of:
+
+| Query | What it shows |
+| --- | --- |
+| `select * from analytics.summary;` | Plain answers: setup drop-off, forwarding, calendars, how often, one-person households, share of the load |
+| `select * from analytics.households;` | One row per household: setup stage, who uses it, planning and ownership share, forwarding, calendars |
+| `select * from analytics.scorecard;` | Each PRD metric with its placeholder target and whether there's enough data yet |
+| `select * from analytics.north_star;` | Weekly covered couples, week by week |
+
+Leave your own test spaces out: `insert into analytics.excluded_spaces (space_id, note) values ('<space id>', 'my phone');`
+
+Not covered by tracking: the week 0/4/8 surveys (H2, self-reported drops, satisfaction) run outside the app, and the
+sign-in funnel before an account exists (summary shows people who signed in but never made or joined a space). The PRD
+has no A/B split in the MVP: AI email forwarding is on for everyone.
+
 ## Not in this first cut
 
-Repeating items, telemetry, and AI for share-sheet capture.
+Repeating items and AI for share-sheet capture.

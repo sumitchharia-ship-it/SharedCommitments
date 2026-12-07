@@ -5,6 +5,7 @@ import { Pressable, ScrollView, StyleSheet, Text, View, type ScrollViewInstance 
 import { inbox, upcomingByDate } from '../domain/rules';
 import { loadUpcomingView, saveUpcomingView, type UpcomingView } from '../state/prefs';
 import { useApp } from '../state/AppState';
+import { track } from '../telemetry/track';
 import { Avatar, avatarColor, Card, CommitmentRow, HandoffPill, NotDecidedPill, OwnerPill, SectionLabel } from '../ui/components';
 import { dayHeader } from '../ui/format';
 import { Chevron } from '../ui/icons';
@@ -41,6 +42,7 @@ export function UpcomingScreen({ onOpenInbox }: { onOpenInbox: () => void }) {
   const choose = (v: UpcomingView) => {
     setView(v);
     saveUpcomingView(me.id, v);
+    track('upcoming_view_switched', { view: v });
   };
 
   return (

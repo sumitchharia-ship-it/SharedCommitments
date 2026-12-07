@@ -8,6 +8,7 @@ import { Platform } from 'react-native';
 import type { OwnerChange } from '../domain/engine';
 import type { AiField, Commitment, CommitmentPatch, Member, NewCommitment } from '../domain/types';
 import { toForwarding } from '../forwarding/info';
+import type { QueuedEvent } from '../telemetry/track';
 import type { Backend, BusyAnswer, CalendarStatus, NotificationSettings, Snapshot } from './backend';
 
 function toSettings(j: Record<string, unknown>): NotificationSettings {
@@ -248,6 +249,23 @@ export class SupabaseBackend implements Backend {
   };
   unregisterPushDevice = async (token: string) => {
     await this.client.rpc('unregister_push_device', { p_token: token });
+  };
+
+  // --- Usage tracking (PRD section 8) ---
+
+  trackEvents = async (events: QueuedEvent[]) => {
+    const { error } = await this.client.rpc('track_events', { p_events: events });
+    if (error) throw toDomainError(error);
+  };
+  usageSharing = async () => {
+    const { data, error } = await this.client.rpc('usage_sharing');
+    if (error) throw toDomainError(error);
+    return data !== false;
+  };
+  setUsageSharing = async (on: boolean) => {
+    const { data, error } = await this.client.rpc('set_usage_sharing', { p_on: on });
+    if (error) throw toDomainError(error);
+    return data !== false;
   };
 
   // --- Sign-in and space setup (FR8 email code, FR9 create / join) ---
