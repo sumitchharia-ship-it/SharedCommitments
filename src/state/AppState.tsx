@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import type { Backend, Snapshot } from '../data/backend';
+import type { Backend, CalendarStatus, Snapshot } from '../data/backend';
 import { localNow, type LocalNow } from '../domain/rules';
 import { DomainError, type Member, type MemberId } from '../domain/types';
 
@@ -35,6 +35,9 @@ interface AppState {
   /** Row to highlight briefly after adding (FR1 "After saving"). */
   highlightId: string | null;
   flash: (id: string) => void;
+  /** Your own calendar (FR13); null until loaded or in no space. */
+  calendar: CalendarStatus | null;
+  refreshCalendar: () => Promise<void>;
 }
 
 const Ctx = createContext<AppState | null>(null);
@@ -58,6 +61,15 @@ export function AppProvider({ backend, children }: { backend: Backend; children:
     setHighlightId(id);
     setTimeout(() => setHighlightId((cur) => (cur === id ? null : cur)), 3000);
   }, []);
+
+  const [calendar, setCalendar] = useState<CalendarStatus | null>(null);
+  const refreshCalendar = useCallback(async () => {
+    try {
+      setCalendar(await backend.calendarStatus());
+    } catch {
+      setCalendar(null);
+    }
+  }, [backend]);
 
   const refresh = useCallback(async () => {
     try {
@@ -84,6 +96,12 @@ export function AppProvider({ backend, children }: { backend: Backend; children:
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const now = useMemo(() => localNow(timezone), [timezone, tick, snapshot]);
   const me = snapshot?.members.find((m) => m.id === snapshot.me) ?? null;
+  const meId = snapshot?.me ?? null;
+  const partnerJoined = snapshot?.members.find((m) => m.id !== snapshot.me)?.joinedAt ?? null;
+  useEffect(() => {
+    if (meId) refreshCalendar();
+    else setCalendar(null);
+  }, [meId, partnerJoined, refreshCalendar]);
   const partner = snapshot?.members.find((m) => m.id !== snapshot.me) ?? null;
 
   const hideToast = useCallback(() => {
@@ -148,6 +166,8 @@ export function AppProvider({ backend, children }: { backend: Backend; children:
     hideToast,
     highlightId,
     flash,
+    calendar,
+    refreshCalendar,
   };
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

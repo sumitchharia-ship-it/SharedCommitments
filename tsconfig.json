@@ -5,5 +5,5 @@
     "allowImportingTsExtensions": true,
     "noEmit": true
   },
-  "exclude": ["node_modules", "supabase/functions/deliver-notifications", "supabase/functions/inbound-email"]
+  "exclude": ["node_modules", "supabase/functions/deliver-notifications", "supabase/functions/inbound-email", "supabase/functions/calendar-google", "supabase/functions/calendar-busy", "supabase/functions/calendar-sync"]
 }

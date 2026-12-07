@@ -43,6 +43,24 @@ export interface ForwardingInfo {
   }[];
 }
 
+/** Your own calendar (FR13). */
+export interface CalendarStatus {
+  provider: 'google' | 'apple' | null;
+  scope: 'all' | 'got_it';
+  accountLabel: string | null;
+  lastError: string | null;
+  /** Asked once already (connect or Not now). */
+  prompted: boolean;
+  partnerProvider: 'google' | 'apple' | null;
+}
+
+export type BusyAnswer =
+  | { status: 'not_connected' }
+  /** asOf: iPhone calendars only, when the phone last sent busy times (null: never). */
+  | { status: 'free'; asOf?: string | null }
+  | { status: 'busy'; from: string; to: string; asOf?: string | null }
+  | { status: 'failed' };
+
 /** Everything one signed-in person can see. */
 export interface Snapshot {
   space: Space;
@@ -95,4 +113,18 @@ export interface Backend {
   answerSenderCheck(inboundId: string, mine: boolean): Promise<ForwardingInfo>;
   /** "Looks right" (value null) or another value for a field the AI was unsure of. */
   checkAiField(id: string, version: number, field: AiField, value?: string | null): Promise<Commitment>;
+
+  // Your own calendar (FR13)
+  calendarStatus(): Promise<CalendarStatus>;
+  /** Opens Google's consent screen; resolves when the person is back in the app. */
+  connectGoogleCalendar(): Promise<'connected' | 'cancelled' | 'failed'>;
+  /** Records that this phone's calendar is used (the phone does the writing and reading). */
+  connectAppleCalendar(): Promise<void>;
+  disconnectCalendar(): Promise<void>;
+  setCalendarScope(scope: 'all' | 'got_it'): Promise<void>;
+  markCalendarPrompted(): Promise<void>;
+  /** iPhone calendar: when this person is busy, times only, for the partner's checks. */
+  uploadBusy(from: string, to: string, blocks: { start: string; end: string }[]): Promise<void>;
+  /** Is this member busy then? Google is asked live; an iPhone calendar answers from its last upload. */
+  busyAt(memberId: string, from: string, to: string): Promise<BusyAnswer>;
 }

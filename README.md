@@ -163,6 +163,42 @@ forwarded email to say who has it; otherwise it's Not decided.
    $$);
    ```
 
+## Your own calendar (FR13)
+
+You > Your calendar (and a one-time card on Upcoming) connects the calendar
+you already use. iPhone offers its own calendar or Google; Android and the
+rest use Google.
+
+- **Write, one way:** TeamHome makes a calendar called "TeamHome" there and keeps it in step: everything you share, or only what's yours once you've said Got it. Nothing in your other calendars is read, changed or deleted.
+- **Read, when you're busy, never what:** checked at the moment someone gives you something, you tap Got it, take it, accept a handoff, or the time of your item changes. Busy shows a warning with "… anyway"; moving your partner's item onto their busy time is blocked. If the check takes over 2 seconds it goes ahead and says "Couldn't check Daniel's calendar".
+- **Google** is asked live by the `calendar-busy` function and written every minute by `calendar-sync`. Access: `calendar.app.created` and `calendar.freebusy` only (a test fails if anything else is asked for). Tokens are encrypted before they're stored.
+- **iPhone calendar** is written and read on the phone. For the partner's checks the phone sends busy times (start and end only) for the next 60 days each time TeamHome opens, and again whenever iOS wakes TeamHome in the background (iOS picks when: often every few hours, sometimes only overnight). Checks on the partner's iPhone calendar use what that phone last sent, and say so when it's old: busy times over 30 minutes old show "as of 3 hours ago", and a free answer from a phone not heard from in 12 hours adds "Daniel's calendar was last updated 2 days ago." iPhone apps can't be asked live: iOS freezes them when they're off screen.
+- Disconnect removes the TeamHome calendar and stops the checks.
+
+**Set it up (Google)**
+
+1. In [Google Cloud console](https://console.cloud.google.com): make a project, turn on **Google Calendar API**, set up the OAuth consent screen with the two scopes above, and make an OAuth client of type **Web application** with this redirect URI:
+   `https://<project-ref>.supabase.co/functions/v1/calendar-google/callback`.
+   Until Google reviews the app, up to 100 test users you list can connect.
+2. Deploy and set secrets:
+   ```bash
+   supabase functions deploy calendar-google --no-verify-jwt
+   supabase functions deploy calendar-busy
+   supabase functions deploy calendar-sync --no-verify-jwt
+   supabase secrets set GOOGLE_CALENDAR_CLIENT_ID=<id> GOOGLE_CALENDAR_CLIENT_SECRET=<secret> CALENDAR_TOKEN_KEY=<long random string>
+   ```
+3. Schedule `calendar-sync` every minute, as for notifications:
+   ```sql
+   select cron.schedule('calendar-sync', '* * * * *', $$
+     select net.http_post(
+       url := 'https://<project-ref>.supabase.co/functions/v1/calendar-sync',
+       headers := jsonb_build_object('Authorization', 'Bearer <CRON_SECRET>')
+     );
+   $$);
+   ```
+
+The iPhone calendar needs the app's own build (not Expo Go); the permission text is in `app.json`.
+
 ## Not in this first cut
 
-Repeating items, own-calendar connect (FR13) and AI for share-sheet capture.
+Repeating items, telemetry, and AI for share-sheet capture.
