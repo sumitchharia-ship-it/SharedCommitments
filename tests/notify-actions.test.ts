@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DEMO_DANIEL, DEMO_PRIYA, DemoBackend } from '../src/data/demoBackend';
-import { handleNotificationAction } from '../src/notify/actions';
+import { handleNotificationAction, NOTIFICATION_ACTIONS } from '../src/notify/actions';
 
 function setup(viewAs = DEMO_DANIEL) {
   const b = new DemoBackend();
@@ -102,5 +102,32 @@ describe('push settings in the demo', () => {
     const [n] = b.previewNotifications();
     expect(n.title).toContain('Priya assigned you');
     expect(n.category).toBe('assignment');
+  });
+});
+
+describe('forwarded email buttons (FR12)', () => {
+  it('Got it on something the AI was unsure of opens the check instead', async () => {
+    const b = setup();
+    const trip = (await b.load()).commitments.find((c) => c.aiCreated)!;
+    expect(await handleNotificationAction(b, NOTIFICATION_ACTIONS.gotIt, { commitmentId: trip.id })).toEqual({
+      kind: 'open',
+      path: `/commitment/${trip.id}?check=1`,
+    });
+    await b.checkAiField(trip.id, trip.version, 'start_time', null);
+    const r = await handleNotificationAction(b, NOTIFICATION_ACTIONS.gotIt, { commitmentId: trip.id });
+    expect(r.kind).toBe('done');
+  });
+
+  it('Delete from the "added from your email" push removes it', async () => {
+    const b = setup(DEMO_PRIYA);
+    const trip = (await b.load()).commitments.find((c) => c.aiCreated)!;
+    expect((await handleNotificationAction(b, NOTIFICATION_ACTIONS.delete, { commitmentId: trip.id })).kind).toBe(
+      'done',
+    );
+    expect((await b.load()).commitments.find((c) => c.id === trip.id)?.deletedAt).toBeTruthy();
+    expect(await handleNotificationAction(b, 'default', { commitmentId: null, kind: 'email_no_event' })).toEqual({
+      kind: 'open',
+      path: '/add',
+    });
   });
 });

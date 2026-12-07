@@ -3,16 +3,40 @@ import { availableActions, findClash, isPast, localNow, upcomingByDate } from '.
 import type { Commitment } from '../src/domain/types';
 
 const base: Commitment = {
-  id: 'c1', spaceId: 's', title: 'X', date: '2026-11-14', startTime: null, endTime: null, location: null, note: null,
-  ownerId: null, assignedBy: null, assignedAt: null, needsGotIt: false, gotItAt: null, handoffRequestedAt: null,
-  handoffReason: null, doneAt: null, deletedAt: null, deletedBy: null, createdBy: 'a', createdAt: '2026-11-10T09:00:00Z',
-  updatedAt: '2026-11-10T09:00:00Z', version: 1,
+  id: 'c1',
+  spaceId: 's',
+  title: 'X',
+  date: '2026-11-14',
+  startTime: null,
+  endTime: null,
+  location: null,
+  note: null,
+  ownerId: null,
+  assignedBy: null,
+  assignedAt: null,
+  needsGotIt: false,
+  gotItAt: null,
+  handoffRequestedAt: null,
+  handoffReason: null,
+  doneAt: null,
+  deletedAt: null,
+  deletedBy: null,
+  createdBy: 'a',
+  createdAt: '2026-11-10T09:00:00Z',
+  updatedAt: '2026-11-10T09:00:00Z',
+  version: 1,
+  source: 'app',
+  aiCreated: false,
+  aiFlags: {},
 };
 const at = (o: Partial<Commitment>): Commitment => ({ ...base, ...o });
 
 describe('rules', () => {
   it('reads "now" in the couple’s time zone', () => {
-    expect(localNow('America/New_York', new Date('2026-11-10T03:30:00Z'))).toEqual({ date: '2026-11-09', time: '22:30' });
+    expect(localNow('America/New_York', new Date('2026-11-10T03:30:00Z'))).toEqual({
+      date: '2026-11-09',
+      time: '22:30',
+    });
     expect(localNow('Asia/Kolkata', new Date('2026-11-10T20:00:00Z'))).toEqual({ date: '2026-11-11', time: '01:30' });
   });
 
@@ -39,7 +63,13 @@ describe('rules', () => {
   it('done, deleted and past items drop out of Upcoming', () => {
     const now = { date: '2026-11-10', time: '09:00' };
     const groups = upcomingByDate(
-      [at({ id: 'a' }), at({ id: 'b', doneAt: 'x' }), at({ id: 'c', deletedAt: 'x' }), at({ id: 'd', date: '2026-11-01' }), at({ id: 'e', date: '2026-11-12', startTime: '08:00' })],
+      [
+        at({ id: 'a' }),
+        at({ id: 'b', doneAt: 'x' }),
+        at({ id: 'c', deletedAt: 'x' }),
+        at({ id: 'd', date: '2026-11-01' }),
+        at({ id: 'e', date: '2026-11-12', startTime: '08:00' }),
+      ],
       now,
     );
     expect(groups.map((g) => [g.date, g.items.map((i) => i.id)])).toEqual([

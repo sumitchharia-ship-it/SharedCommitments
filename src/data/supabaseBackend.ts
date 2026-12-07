@@ -6,7 +6,8 @@ import * as Linking from 'expo-linking';
 import * as WebBrowser from 'expo-web-browser';
 import { Platform } from 'react-native';
 import type { OwnerChange } from '../domain/engine';
-import type { Commitment, CommitmentPatch, Member, NewCommitment } from '../domain/types';
+import type { AiField, Commitment, CommitmentPatch, Member, NewCommitment } from '../domain/types';
+import { toForwarding } from '../forwarding/info';
 import type { Backend, NotificationSettings, Snapshot } from './backend';
 
 function toSettings(j: Record<string, unknown>): NotificationSettings {
@@ -154,6 +155,25 @@ export class SupabaseBackend implements Backend {
   remove = (id: string, v: number) => this.call('delete_commitment', { p_id: id, p_version: v });
   restore = (id: string) => this.call('restore_commitment', { p_id: id });
   setDone = (id: string, v: number, d: boolean) => this.call('set_done', { p_id: id, p_version: v, p_done: d });
+
+  checkAiField = (id: string, v: number, field: AiField, value: string | null = null) =>
+    this.call('check_ai_field', { p_id: id, p_version: v, p_field: field, p_value: value });
+
+  // --- Email forwarding (FR12) ---
+
+  forwarding = async () => toForwarding(await this.json('my_forwarding'));
+  regenerateForwardingAddress = async () => {
+    await this.json('regenerate_forwarding_address');
+    return this.forwarding();
+  };
+  removeSender = async (email: string) => {
+    await this.json('remove_sender', { p_email: email });
+    return this.forwarding();
+  };
+  answerSenderCheck = async (inboundId: string, mine: boolean) => {
+    await this.json('answer_sender_check', { p_inbound: inboundId, p_mine: mine });
+    return this.forwarding();
+  };
 
   // --- Notifications (FR11) ---
 

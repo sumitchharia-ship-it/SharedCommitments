@@ -53,6 +53,15 @@ export async function registerCategories(partnerName: string) {
     Notifications.setNotificationCategoryAsync('time_changed', [
       { identifier: A.gotIt, buttonTitle: 'Got it', options: quick },
     ]),
+    // FR12: an emailed assignment with an unsure field opens the check first.
+    Notifications.setNotificationCategoryAsync('assignment_check', [
+      { identifier: A.check, buttonTitle: 'Check it', options: open },
+      { identifier: A.cantDoIt, buttonTitle: "Can't do it", options: open },
+    ]),
+    Notifications.setNotificationCategoryAsync('email_added', [
+      { identifier: A.edit, buttonTitle: 'Edit', options: open },
+      { identifier: A.delete, buttonTitle: 'Delete', options: { opensAppToForeground: false, isDestructive: true } },
+    ]),
     Notifications.setNotificationCategoryAsync('not_decided', [
       { identifier: A.take, buttonTitle: "I'll do it", options: quick },
       { identifier: A.give, buttonTitle: `Give to ${partnerName}`, options: quick },

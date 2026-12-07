@@ -5,17 +5,11 @@
  * functions are tested against (tests/scenarios.ts). Keep the two in step:
  * any rule change here needs the same change in supabase/migrations.
  */
-import {
-  findClash,
-  isOnTheDay,
-  isPast,
-  isValidDate,
-  isValidTime,
-  localNow,
-  type LocalNow,
-} from './rules';
+import { findClash, isOnTheDay, isPast, isValidDate, isValidTime, localNow, type LocalNow } from './rules';
 import {
   DomainError,
+  type AiField,
+  type AiFlags,
   type Commitment,
   type CommitmentEvent,
   type CommitmentId,
@@ -51,6 +45,8 @@ export interface Ops {
   remove(id: CommitmentId, version: number): Commitment;
   restore(id: CommitmentId): Commitment;
   setDone(id: CommitmentId, version: number, done: boolean): Commitment;
+  /** FR12: "Looks right" (value null) or another value for a field the AI was unsure of. */
+  checkAiField(id: CommitmentId, version: number, field: AiField, value?: string | null): Commitment;
 }
 
 export interface StoreState {
@@ -62,7 +58,8 @@ export interface StoreState {
 }
 
 let seq = 0;
-const uid = (prefix: string) => `${prefix}_${Date.now().toString(36)}${(seq++).toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+const uid = (prefix: string) =>
+  `${prefix}_${Date.now().toString(36)}${(seq++).toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 
 function cleanText(s: string | null | undefined, max: number): string | null {
   if (s === undefined || s === null) return null;
@@ -187,6 +184,9 @@ export class CoupleStore {
           createdAt: ts,
           updatedAt: ts,
           version: 1,
+          source: 'app',
+          aiCreated: false,
+          aiFlags: {},
         };
         store.state.commitments.push(c);
         log(c, 'created');
@@ -203,7 +203,9 @@ export class CoupleStore {
         if (c.createdBy !== me || Date.parse(c.createdAt) < store.clock().getTime() - UNDO_WINDOW_MS - 4_000)
           throw new DomainError('not_allowed');
         const now = store.clock().getTime();
-        store.state.outbox = store.state.outbox.filter((n) => !(n.commitmentId === id && Date.parse(n.deliverAfter) > now));
+        store.state.outbox = store.state.outbox.filter(
+          (n) => !(n.commitmentId === id && Date.parse(n.deliverAfter) > now),
+        );
         store.state.events = store.state.events.filter((e) => e.commitmentId !== id);
         store.state.commitments = store.state.commitments.filter((x) => x.id !== id);
       },
@@ -217,7 +219,13 @@ export class CoupleStore {
           // Volunteer (Not decided) or take back what I assigned (rule a).
           const takingBack = c.ownerId === p && p !== null && c.assignedBy === me;
           if (c.ownerId !== null && !takingBack) throw new DomainError('not_allowed');
-          const saved = save(c, { ownerId: me, assignedBy: null, assignedAt: store.iso(), needsGotIt: false, gotItAt: null });
+          const saved = save(c, {
+            ownerId: me,
+            assignedBy: null,
+            assignedAt: store.iso(),
+            needsGotIt: false,
+            gotItAt: null,
+          });
           log(c, takingBack ? 'taken_back' : 'volunteered');
           if (takingBack) notify(p, c, 'withdrawn');
           return saved;
@@ -225,7 +233,13 @@ export class CoupleStore {
         if (who === 'partner') {
           if (c.ownerId !== null || !p) throw new DomainError('not_allowed');
           if (!overrideClash) clashCheck(p, c);
-          const saved = save(c, { ownerId: p, assignedBy: me, assignedAt: store.iso(), needsGotIt: true, gotItAt: null });
+          const saved = save(c, {
+            ownerId: p,
+            assignedBy: me,
+            assignedAt: store.iso(),
+            needsGotIt: true,
+            gotItAt: null,
+          });
           log(c, 'assigned');
           notify(p, c, 'assigned');
           return saved;
@@ -235,7 +249,13 @@ export class CoupleStore {
           if (c.ownerId === null || c.ownerId === me || c.assignedBy !== me) throw new DomainError('not_allowed');
           if (isOnTheDay(c, store.now())) throw new DomainError('on_the_day');
           const prev = c.ownerId;
-          const saved = save(c, { ownerId: null, assignedBy: null, assignedAt: null, needsGotIt: false, gotItAt: null });
+          const saved = save(c, {
+            ownerId: null,
+            assignedBy: null,
+            assignedAt: null,
+            needsGotIt: false,
+            gotItAt: null,
+          });
           log(c, 'withdrawn');
           notify(prev, c, 'withdrawn');
           return saved;
@@ -246,7 +266,10 @@ export class CoupleStore {
       gotIt(id, version) {
         const c = load(id, version);
         notPast(c);
-        if (c.ownerId !== me || !c.needsGotIt || c.gotItAt || c.handoffRequestedAt) throw new DomainError('not_allowed');
+        if (c.ownerId !== me || !c.needsGotIt || c.gotItAt || c.handoffRequestedAt)
+          throw new DomainError('not_allowed');
+        // FR12: nobody acknowledges a value the AI was unsure of.
+        if (Object.keys(c.aiFlags).length) throw new DomainError('needs_check');
         const ts = store.iso();
         const saved = save(c, { gotItAt: ts });
         if (!store.state.space.firstGotItAt) store.state.space.firstGotItAt = ts;
@@ -345,6 +368,21 @@ export class CoupleStore {
         // FR3: a time change on the partner's commitment is blocked by a clash, not just warned.
         if (timeChanged && ownedByPartner) clashCheck(c.ownerId!, { ...next, id: c.id });
         const changes: Partial<Commitment> = { ...next, title: next.title };
+        // FR12: any edit clears the AI label, and an edited field's flag.
+        const edited: [AiField | 'note', boolean][] = [
+          ['title', next.title !== c.title],
+          ['date', next.date !== c.date],
+          ['start_time', next.startTime !== c.startTime],
+          ['end_time', next.endTime !== c.endTime],
+          ['location', next.location !== c.location],
+          ['note', next.note !== c.note],
+        ];
+        if (edited.some(([, changed]) => changed)) {
+          changes.aiCreated = false;
+          const flags: AiFlags = { ...c.aiFlags };
+          for (const [f, changed] of edited) if (changed && f !== 'note') delete flags[f];
+          changes.aiFlags = flags;
+        }
         if (timeChanged && ownedByPartner) {
           changes.needsGotIt = true;
           changes.gotItAt = null;
@@ -378,6 +416,29 @@ export class CoupleStore {
         const saved = save(c, { doneAt: done ? store.iso() : null, handoffRequestedAt: null, handoffReason: null });
         log(c, done ? 'done' : 'undone');
         return saved;
+      },
+
+      checkAiField(id, version, field, value = null) {
+        const c = load(id, version);
+        if (!c.aiFlags[field]) throw new DomainError('not_allowed');
+        if (value === null) {
+          const flags: AiFlags = { ...c.aiFlags };
+          delete flags[field];
+          const saved = save(c, { aiFlags: flags });
+          log(c, 'ai_checked');
+          return saved;
+        }
+        const patch: CommitmentPatch =
+          field === 'title'
+            ? { title: value }
+            : field === 'date'
+              ? { date: value }
+              : field === 'start_time'
+                ? { startTime: value }
+                : field === 'end_time'
+                  ? { endTime: value || null }
+                  : { location: value };
+        return store.as(me).update(id, version, patch);
       },
     };
   }

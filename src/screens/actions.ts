@@ -1,5 +1,6 @@
 import { useApp } from '../state/AppState';
-import type { Commitment } from '../domain/types';
+import type { AiField, Commitment } from '../domain/types';
+import { FIELD_LABEL } from '../forwarding/info';
 import { shortDate } from '../ui/format';
 
 /** Shared handlers for the inbox, the detail screen and rows. */
@@ -19,7 +20,11 @@ export function useActions() {
     }
     if (r.error.code === 'clash' && r.error.clash) {
       const k = r.error.clash;
-      showToast(clashMessage(k.title, k.date, k.startTime, p), [{ label: 'Give anyway', onPress: () => give(c, true) }], 8000);
+      showToast(
+        clashMessage(k.title, k.date, k.startTime, p),
+        [{ label: 'Give anyway', onPress: () => give(c, true) }],
+        8000,
+      );
     }
     return false;
   };
@@ -36,6 +41,12 @@ export function useActions() {
           undefined,
           first ? 7000 : 4000,
         );
+      return r.ok;
+    },
+    /** FR12: "Looks right" (value null), or one of the other values from the email. */
+    async checkAiField(c: Commitment, field: AiField, value: string | null = null) {
+      const r = await run(() => backend.checkAiField(c.id, c.version, field, value));
+      if (r.ok) showToast(value === null ? `Thanks. The ${FIELD_LABEL[field]} is confirmed.` : `Changed to ${value}.`);
       return r.ok;
     },
     async take(c: Commitment) {
@@ -76,12 +87,7 @@ export function useActions() {
     },
     async remove(c: Commitment) {
       const r = await run(() => backend.remove(c.id, c.version));
-      if (r.ok)
-        showToast(
-          'Deleted.',
-          [{ label: 'Restore', onPress: () => run(() => backend.restore(c.id)) }],
-          8000,
-        );
+      if (r.ok) showToast('Deleted.', [{ label: 'Restore', onPress: () => run(() => backend.restore(c.id)) }], 8000);
       return r.ok;
     },
     clashMessage,

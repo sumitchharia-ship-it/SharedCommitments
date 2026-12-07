@@ -1,5 +1,6 @@
 import type { OwnerChange } from '../domain/engine';
 import type {
+  AiField,
   Commitment,
   CommitmentEvent,
   CommitmentPatch,
@@ -19,6 +20,27 @@ export interface NotificationSettings {
   pushStatus: 'granted' | 'denied' | null;
   hasDevice: boolean;
   emailSwitchExplained: boolean;
+}
+
+/** Email forwarding (FR12): this person's address and senders. */
+export interface ForwardingInfo {
+  /** e.g. priya-7k2fq9x3@in.teamhome.app */
+  address: string;
+  /** Always accepted. */
+  accountEmail: string | null;
+  /** Other addresses they said are theirs. */
+  senders: string[];
+  /** Mail from addresses we don't know yet: "Is this yours?" */
+  pendingSenders: { id: string; from: string; subject: string | null; receivedAt: string }[];
+  /** Gmail's forwarding confirmation code, while setting up a rule. */
+  gmailCode: string | null;
+  recent: {
+    subject: string | null;
+    status: 'done' | 'no_event' | 'rejected' | 'failed';
+    reason: string | null;
+    events: number;
+    receivedAt: string;
+  }[];
 }
 
 /** Everything one signed-in person can see. */
@@ -58,9 +80,19 @@ export interface Backend {
 
   // Notifications (FR11)
   notificationSettings(): Promise<NotificationSettings>;
-  setNotificationSettings(patch: Partial<Pick<NotificationSettings, 'hideTitles' | 'emailUpdates'>>): Promise<NotificationSettings>;
+  setNotificationSettings(
+    patch: Partial<Pick<NotificationSettings, 'hideTitles' | 'emailUpdates'>>,
+  ): Promise<NotificationSettings>;
   recordPushPrompt(result: 'granted' | 'denied'): Promise<NotificationSettings>;
   /** Returns true the first time push takes over from email, so the app can say so once. */
   registerPushDevice(token: string, platform: 'ios' | 'android'): Promise<{ explainEmailSwitch: boolean }>;
   unregisterPushDevice(token: string): Promise<void>;
+
+  // Email forwarding (FR12)
+  forwarding(): Promise<ForwardingInfo>;
+  regenerateForwardingAddress(): Promise<ForwardingInfo>;
+  removeSender(email: string): Promise<ForwardingInfo>;
+  answerSenderCheck(inboundId: string, mine: boolean): Promise<ForwardingInfo>;
+  /** "Looks right" (value null) or another value for a field the AI was unsure of. */
+  checkAiField(id: string, version: number, field: AiField, value?: string | null): Promise<Commitment>;
 }

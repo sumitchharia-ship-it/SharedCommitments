@@ -1,4 +1,12 @@
-import { DomainError, type ClashInfo, type Commitment, type CommitmentEvent, type ErrorCode } from '../domain/types';
+import {
+  DomainError,
+  type AiField,
+  type AiFlags,
+  type ClashInfo,
+  type Commitment,
+  type CommitmentEvent,
+  type ErrorCode,
+} from '../domain/types';
 
 /** Row shape returned by Postgres / PostgREST for public.commitments. */
 export interface CommitmentRow {
@@ -24,6 +32,9 @@ export interface CommitmentRow {
   created_at: string;
   updated_at: string;
   version: number;
+  source?: string;
+  ai_created?: boolean;
+  ai_flags?: Record<string, { reason?: string | null; sentence?: string | null; alternatives?: unknown }> | null;
 }
 
 const hhmm = (t: string | null) => (t ? t.slice(0, 5) : null);
@@ -53,7 +64,28 @@ export function rowToCommitment(r: CommitmentRow): Commitment {
     createdAt: iso(r.created_at)!,
     updatedAt: iso(r.updated_at)!,
     version: r.version,
+    source: (r.source as Commitment['source']) ?? 'app',
+    aiCreated: r.ai_created ?? false,
+    aiFlags: toAiFlags(r.ai_flags),
   };
+}
+
+const AI_FIELDS: AiField[] = ['title', 'date', 'start_time', 'end_time', 'location'];
+
+function toAiFlags(raw: CommitmentRow['ai_flags']): AiFlags {
+  const out: AiFlags = {};
+  for (const f of AI_FIELDS) {
+    const v = raw?.[f];
+    if (!v) continue;
+    out[f] = {
+      reason: v.reason ?? null,
+      sentence: v.sentence ?? null,
+      alternatives: Array.isArray(v.alternatives)
+        ? v.alternatives.filter((a): a is string => typeof a === 'string')
+        : [],
+    };
+  }
+  return out;
 }
 
 export interface EventRow {
@@ -87,10 +119,13 @@ const CODES: ErrorCode[] = [
   'invite_invalid',
   'space_full',
   'in_other_space',
+  'needs_check',
 ];
 
 /** Turn a Postgres error (message = our code, detail = JSON for clashes) into a DomainError. */
-export function toDomainError(e: { message?: string; details?: string; detail?: string } | null | undefined): DomainError {
+export function toDomainError(
+  e: { message?: string; details?: string; detail?: string } | null | undefined,
+): DomainError {
   const code = (e?.message ?? '') as ErrorCode;
   if (!CODES.includes(code)) {
     const msg = (e?.message ?? '').toLowerCase();
