@@ -85,6 +85,8 @@ export type TurnOnResult = 'granted' | 'denied' | 'unavailable';
  */
 export async function turnOnPush(backend: Backend): Promise<{ result: TurnOnResult; explainEmailSwitch: boolean }> {
   if (backend instanceof DemoBackend || !pushSupported) {
+    // Demo on a phone or simulator still asks the OS, so test notifications can show.
+    if (pushSupported) await Notifications.requestPermissionsAsync().catch(() => null);
     await backend.recordPushPrompt('granted');
     const r = await backend.registerPushDevice('demo', 'ios');
     return { result: 'granted', explainEmailSwitch: r.explainEmailSwitch };
