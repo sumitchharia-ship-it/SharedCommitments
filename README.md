@@ -73,9 +73,11 @@ npm run typecheck
 ## Share to TeamHome
 
 From Mail, Messages, WhatsApp, Safari or any app, Share → **Add to TeamHome** (iPhone) or **TeamHome**
-(Android) opens the Add sheet with the title filled in from what was shared. Any other lines and links go in the
-note. TeamHome doesn't guess the date: the person picks the day, chooses who's handling it and saves (PRD FR1,
-"no parsing or AI in MVP"). A share before sign-in waits until the space is open.
+(Android) opens the Add sheet with the title filled in from what was shared. TeamHome also reads the day
+("Sat 12 Dec", "19/12", "tomorrow", "next Monday"), the time or time range ("10:00", "3pm", "9am-12pm") and the place
+("at Bright Smile Dental", "Where: …") on the phone, with no AI, fills them in and says what it found so the person can
+check it. Anything it can't find is left to fill in. Other lines and links go in the note. A share before sign-in
+waits until the space is open.
 
 It needs the app's own build (not Expo Go, not the web). On iPhone the share extension uses the App Group
 `group.app.teamhome`, which needs the paid Apple Developer account; EAS sets it up during `eas build`.

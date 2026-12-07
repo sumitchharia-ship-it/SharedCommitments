@@ -1,8 +1,10 @@
 /**
  * Share-sheet capture (FR1, P0): text or a link shared from another app opens
- * a new commitment with the title filled in and the day left to confirm.
- * No parsing of dates and no AI in the MVP: the person picks the day.
+ * a new commitment with the title, and any day, time and place found in it,
+ * filled in for the person to check (parse.ts). No AI.
  */
+import type { LocalDate, LocalTime } from '../domain/types';
+import { parseDetails, type ParseContext } from './parse';
 
 export interface SharedContent {
   text?: string | null;
@@ -13,6 +15,10 @@ export interface SharedContent {
 export interface CaptureDraft {
   title: string;
   note: string;
+  date: LocalDate | null;
+  startTime: LocalTime | null;
+  endTime: LocalTime | null;
+  location: string | null;
 }
 
 const TITLE_MAX = 80;
@@ -27,7 +33,7 @@ function clip(s: string, max: number): string {
 }
 
 /** Turns whatever was shared into a title (first meaningful line) and a note (the rest, plus any link). */
-export function draftFromShare(shared: SharedContent | null | undefined): CaptureDraft | null {
+export function draftFromShare(shared: SharedContent | null | undefined, ctx: ParseContext): CaptureDraft | null {
   if (!shared) return null;
   const text = (shared.text ?? '').replace(/\r\n?/g, '\n').trim();
   const urls = new Set<string>();
@@ -52,7 +58,15 @@ export function draftFromShare(shared: SharedContent | null | undefined): Captur
   const noteParts = [...rest];
   if (title.length > TITLE_MAX) noteParts.unshift(title); // keep the full text when the title is cut
   noteParts.push(...urls);
-  return { title: clip(title, TITLE_MAX), note: clip(noteParts.join('\n'), NOTE_MAX) };
+  const found = parseDetails(rest.join('\n'), title, ctx);
+  return {
+    title: clip(found.title, TITLE_MAX),
+    note: clip(noteParts.join('\n'), NOTE_MAX),
+    date: found.date,
+    startTime: found.startTime,
+    endTime: found.endTime,
+    location: found.location,
+  };
 }
 
 /** Holds the latest share until the Add sheet picks it up. */

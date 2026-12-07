@@ -24,13 +24,13 @@ export default function AddSheet() {
 
   // From the share sheet: title and note filled in, the day left for the person to pick.
   const [capture] = useState(() => (shared && !id ? takePendingCapture() : null));
-  const [dateChosen, setDateChosen] = useState(!capture);
+  const [dateChosen, setDateChosen] = useState(!capture || !!capture.date);
   const [title, setTitle] = useState(existing?.title ?? capture?.title ?? '');
-  const [date, setDate] = useState(existing?.date ?? now.date);
-  const [showTime, setShowTime] = useState(!!existing?.startTime);
-  const [start, setStart] = useState(existing?.startTime ?? '');
-  const [end, setEnd] = useState(existing?.endTime ?? '');
-  const [location, setLocation] = useState(existing?.location ?? '');
+  const [date, setDate] = useState(existing?.date ?? capture?.date ?? now.date);
+  const [showTime, setShowTime] = useState(!!(existing?.startTime ?? capture?.startTime));
+  const [start, setStart] = useState(existing?.startTime ?? capture?.startTime ?? '');
+  const [end, setEnd] = useState(existing?.endTime ?? capture?.endTime ?? '');
+  const [location, setLocation] = useState(existing?.location ?? capture?.location ?? '');
   const [note, setNote] = useState(existing?.note ?? capture?.note ?? '');
   const [who, setWho] = useState<Who | null>(null);
   const [clash, setClash] = useState<ClashInfo | null>(null);
@@ -38,6 +38,16 @@ export default function AddSheet() {
   const [error, setError] = useState<string | null>(null);
   const startRef = useRef<React.ComponentRef<typeof TextInput>>(null);
 
+  // Say what was read from the share, so the person checks it before saving.
+  const foundSummary = useMemo(() => {
+    if (!capture) return null;
+    const bits = [
+      capture.date ? shortDate(capture.date) : null,
+      capture.startTime ? (capture.endTime ? `${capture.startTime}–${capture.endTime}` : capture.startTime) : null,
+      capture.location,
+    ].filter(Boolean);
+    return bits.length ? `Found in what you shared: ${bits.join(', ')}. Check it's right.` : null;
+  }, [capture]);
   const days = useMemo(() => Array.from({ length: 21 }, (_, i) => addDays(now.date, i)), [now.date]);
   const p = partner?.displayName ?? 'your partner';
   const timeOk =
@@ -135,6 +145,7 @@ export default function AddSheet() {
           <View style={{ gap: 8 }}>
             <Text style={st.label}>When?</Text>
             {!dateChosen ? <Text style={st.hint}>Pick the day it happens.</Text> : null}
+            {foundSummary ? <Text style={st.hint}>{foundSummary}</Text> : null}
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
               {(days.includes(date) ? days : [date, ...days]).map((d) => (
                 <Chip

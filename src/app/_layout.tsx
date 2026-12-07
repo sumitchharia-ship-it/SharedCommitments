@@ -57,10 +57,11 @@ const shareDisabled = Platform.OS === 'web' || Constants.executionEnvironment ==
 /** Text or a link shared from another app opens the Add sheet with the title filled in (FR1). */
 function useShareCapture(ready: boolean) {
   const { hasShareIntent, shareIntent, resetShareIntent } = useShareIntentContext();
-  const { showToast } = useApp();
+  const { showToast, now, snapshot } = useApp();
   useEffect(() => {
     if (!hasShareIntent || !ready) return; // a share before sign-in waits until the space is open
-    const draft = draftFromShare(shareIntent);
+    const tz = snapshot?.space.timezone ?? '';
+    const draft = draftFromShare(shareIntent, { today: now.date, monthFirst: tz.startsWith('America/') });
     resetShareIntent();
     if (!draft) {
       showToast('TeamHome can add text or links. Try sharing the text itself.');
