@@ -23,11 +23,21 @@ handoff and accept it.
 
 1. Create a project at supabase.com.
 2. Apply the schema: `supabase link --project-ref <ref>` then `supabase db push`
-   (or paste `supabase/migrations/*.sql` into the SQL editor).
-3. Auth → Providers → Email: turn on email sign-in. Auth → Email templates → Magic Link:
-   include `{{ .Token }}` so the email carries the 6-digit code.
+   (or paste `supabase/migrations/*.sql` into the SQL editor, in name order).
+3. Sign-in (Auth → Providers):
+   - **Email**: on. Auth → Email templates → Magic Link: include `{{ .Token }}` so the email carries the 6-digit code.
+   - **Google**: make an OAuth client in Google Cloud (type "Web application"), paste its client ID and secret into the
+     Google provider, and add `https://<project-ref>.supabase.co/auth/v1/callback` as its redirect URI in Google Cloud.
+   - **Apple** (iPhone): needs the paid Apple Developer account. Turn on Sign in with Apple for the app ID
+     `app.teamhome`, then add `app.teamhome` under Client IDs in the Apple provider.
+   - Auth → URL Configuration → Redirect URLs: add `teamhome://**`, `exp://**` (development) and your web address.
 4. Copy `.env.example` to `.env` and fill in the project URL and anon key.
-5. `npm start`. You'll see sign-in, then "Start your shared space" or "Got an invite code?".
+5. `npm start`. You'll see Continue with Apple / Google (or email), then "Start your shared space".
+
+**Invite links.** You → Send invite link shares a link the partner taps to join, with no code to type; the code still
+works on its own. Links use `teamhome://join/<code>` until you have a website. With one, set
+`EXPO_PUBLIC_INVITE_BASE_URL=https://yourdomain` so links are normal web links (they open the web app, or the
+installed app once iOS universal links / Android app links are set up for the domain).
 
 ## How it fits together
 
@@ -102,5 +112,5 @@ sends retry with backoff and give up after 5 attempts.
 
 ## Not in this first cut
 
-Week view, Apple / Google sign-in and deep-link invites, share-sheet
+Week view, share-sheet
 capture, repeating items, own-calendar connect (FR13) and AI email capture (FR12).

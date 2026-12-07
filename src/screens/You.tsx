@@ -3,6 +3,7 @@ import { Pressable, ScrollView, Share, StyleSheet, Switch, Text, View } from 're
 import type { NotificationSettings } from '../data/backend';
 import { DemoBackend } from '../data/demoBackend';
 import { SupabaseBackend } from '../data/supabaseBackend';
+import { shareMessage } from '../invite/link';
 import { EMAIL_SWITCH_MESSAGE, requestPushPrimer } from '../notify/NotifyHost';
 import { forgetThisDevice, turnOnPush } from '../notify/push';
 import { useApp } from '../state/AppState';
@@ -49,7 +50,8 @@ export function YouScreen() {
         <Card style={{ gap: 12 }}>
           <SectionLabel>INVITE {partner.displayName.toUpperCase()}</SectionLabel>
           <Text style={st.body}>
-            {partner.displayName} can type this code after installing TeamHome. It works once, for 7 days.
+            Send {partner.displayName} a link. Tapping it opens TeamHome and joins your space, no typing needed. It
+            works once, for 7 days. The code below works too.
           </Text>
           {invite ? (
             <Text style={st.code} accessibilityLabel={`Invite code ${invite.split('').join(' ')}`}>
@@ -58,14 +60,12 @@ export function YouScreen() {
           ) : null}
           <View style={{ flexDirection: 'row', gap: 8 }}>
             <Button
-              title="Share invite"
+              title="Send invite link"
               height={46}
               style={{ flex: 1 }}
               disabled={!invite}
               onPress={async () => {
-                await Share.share({
-                  message: `Join me on TeamHome so we both know who's got what. Your code: ${invite}`,
-                });
+                await Share.share({ message: shareMessage(invite!, me.displayName) });
                 requestPushPrimer();
               }}
             />
