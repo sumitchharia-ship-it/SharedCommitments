@@ -1,3 +1,4 @@
+import { CalendarPrompt } from '../calendar/CalendarCard';
 import { router } from 'expo-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View, type ScrollViewInstance } from 'react-native';
@@ -108,6 +109,8 @@ export function UpcomingScreen({ onOpenInbox }: { onOpenInbox: () => void }) {
           <Chevron />
         </Pressable>
       ) : null}
+
+      {view === 'list' && groups.length > 0 ? <CalendarPrompt /> : null}
 
       {view === 'week' ? null : groups.length === 0 ? (
         <Card style={{ gap: 14, marginTop: 8 }}>

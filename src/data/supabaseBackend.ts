@@ -8,7 +8,7 @@ import { Platform } from 'react-native';
 import type { OwnerChange } from '../domain/engine';
 import type { AiField, Commitment, CommitmentPatch, Member, NewCommitment } from '../domain/types';
 import { toForwarding } from '../forwarding/info';
-import type { Backend, NotificationSettings, Snapshot } from './backend';
+import type { Backend, BusyAnswer, CalendarStatus, NotificationSettings, Snapshot } from './backend';
 
 function toSettings(j: Record<string, unknown>): NotificationSettings {
   return {
@@ -173,6 +173,56 @@ export class SupabaseBackend implements Backend {
   answerSenderCheck = async (inboundId: string, mine: boolean) => {
     await this.json('answer_sender_check', { p_inbound: inboundId, p_mine: mine });
     return this.forwarding();
+  };
+
+  // --- Your own calendar (FR13) ---
+
+  calendarStatus = async (): Promise<CalendarStatus> => {
+    const j = await this.json('my_calendar');
+    return {
+      provider: (j.provider as CalendarStatus['provider']) ?? null,
+      scope: (j.scope as CalendarStatus['scope']) ?? 'all',
+      accountLabel: (j.account_label as string) ?? null,
+      lastError: (j.last_error as string) ?? null,
+      prompted: !!j.prompted,
+      partnerProvider: (j.partner_provider as CalendarStatus['provider']) ?? null,
+    };
+  };
+  connectGoogleCalendar = async () => {
+    const { data: state, error } = await this.client.rpc('start_google_calendar');
+    if (error) throw toDomainError(error);
+    const base = process.env.EXPO_PUBLIC_SUPABASE_URL;
+    const returnUrl = Linking.createURL('calendar');
+    const res = await WebBrowser.openAuthSessionAsync(`${base}/functions/v1/calendar-google/start?state=${state}`, returnUrl);
+    if (res.type !== 'success') return 'cancelled' as const;
+    const q = new URL(res.url).searchParams;
+    return q.get('connected') ? ('connected' as const) : q.get('error') === 'cancelled' ? ('cancelled' as const) : ('failed' as const);
+  };
+  connectAppleCalendar = async () => {
+    await this.json('connect_apple_calendar');
+  };
+  disconnectCalendar = async () => {
+    const s = await this.calendarStatus();
+    if (s.provider === 'google') {
+      const { error } = await this.client.functions.invoke('calendar-google/disconnect', { method: 'POST' });
+      if (error) throw toDomainError({ message: 'offline' });
+    } else await this.json('disconnect_apple_calendar');
+  };
+  setCalendarScope = async (scope: 'all' | 'got_it') => {
+    await this.json('set_calendar_scope', { p_scope: scope });
+  };
+  markCalendarPrompted = async () => {
+    await this.json('mark_calendar_prompted');
+  };
+  uploadBusy = async (from: string, to: string, blocks: { start: string; end: string }[]) => {
+    await this.json('upload_calendar_busy', { p_from: from, p_to: to, p_blocks: blocks });
+  };
+  busyAt = async (memberId: string, from: string, to: string): Promise<BusyAnswer> => {
+    const { data, error } = await this.client.functions.invoke('calendar-busy', {
+      body: { member_id: memberId, from, to },
+    });
+    if (error || !data) return { status: 'failed' };
+    return data as BusyAnswer;
   };
 
   // --- Notifications (FR11) ---

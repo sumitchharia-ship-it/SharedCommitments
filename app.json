@@ -19,7 +19,11 @@
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
       "predictiveBackGestureEnabled": false,
-      "package": "app.teamhome"
+      "package": "app.teamhome",
+      "blockedPermissions": [
+        "android.permission.READ_CALENDAR",
+        "android.permission.WRITE_CALENDAR"
+      ]
     },
     "web": {
       "favicon": "./assets/favicon.png",
@@ -43,6 +47,13 @@
             "text/*"
           ],
           "iosShareExtensionName": "Add to TeamHome"
+        }
+      ],
+      [
+        "expo-calendar",
+        {
+          "calendarPermission": "TeamHome adds your shared items to its own calendar and reads only when you're busy.",
+          "remindersPermission": false
         }
       ]
     ],

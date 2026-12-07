@@ -1,8 +1,9 @@
 import { router, useLocalSearchParams } from 'expo-router';
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { isValidTime } from '../domain/rules';
+import { useActions } from '../screens/actions';
 import { takePendingCapture } from '../share/capture';
 import type { ClashInfo, Who } from '../domain/types';
 import { useApp } from '../state/AppState';
@@ -34,6 +35,9 @@ export default function AddSheet() {
   const [note, setNote] = useState(existing?.note ?? capture?.note ?? '');
   const [who, setWho] = useState<Who | null>(null);
   const [clash, setClash] = useState<ClashInfo | null>(null);
+  // FR13: the person's own calendar says they're busy then (times only).
+  const [calBusy, setCalBusy] = useState<{ who: 'me' | 'partner'; when: string } | null>(null);
+  const { busyCheck } = useActions();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const startRef = useRef<React.ComponentRef<typeof TextInput>>(null);
@@ -57,12 +61,37 @@ export default function AddSheet() {
 
   const close = () => (router.canGoBack() ? router.back() : router.replace('/'));
 
-  const save = async (opts: { override?: boolean; whoOverride?: Who } = {}) => {
+  // A different time means a fresh calendar check.
+  useEffect(() => setCalBusy(null), [date, start, end, showTime, who]);
+
+  const save = async (opts: { override?: boolean; whoOverride?: Who; calendarOk?: boolean } = {}) => {
     const chosen = opts.whoOverride ?? who;
     setBusy(true);
     setError(null);
     const startTime = showTime && start ? start : null;
     const endTime = showTime && start && end ? end : null;
+    // FR13: check the calendar of whoever will have it. Moving the partner's item is
+    // blocked by their busy time (FR3); assigning or keeping it is a warning (FR2).
+    let calNote = '';
+    const timeChanged =
+      !!existing && (date !== existing.date || startTime !== existing.startTime || endTime !== existing.endTime);
+    const target: 'me' | 'partner' | null = existing
+      ? timeChanged && existing.ownerId && existing.ownerId !== me?.id
+        ? 'partner'
+        : null
+      : chosen === 'partner' || chosen === 'me'
+        ? chosen
+        : null;
+    if (target && startTime && !opts.calendarOk && !opts.override) {
+      const targetId = target === 'me' ? me?.id : partner?.id;
+      const b = targetId ? await busyCheck(targetId, { date, startTime, endTime }) : { status: 'not_connected' as const };
+      if (b.status === 'busy') {
+        setCalBusy({ who: target, when: b.when ?? '' });
+        setBusy(false);
+        return;
+      }
+      if (b.status === 'failed') calNote = target === 'me' ? " Couldn't check your calendar." : ` Couldn't check ${p}'s calendar.`;
+    }
     if (existing) {
       const r = await run(() =>
         backend.update(existing.id, existing.version, { title, date, startTime, endTime, location, note }),
@@ -70,7 +99,7 @@ export default function AddSheet() {
       setBusy(false);
       if (r.ok) {
         close();
-        showToast('Saved.');
+        showToast(`Saved.${calNote}`);
       } else if (r.error.code === 'clash') setClash(r.error.clash ?? null);
       else if (r.error.code === 'past') setError('That time has already passed.');
       return;
@@ -89,7 +118,8 @@ export default function AddSheet() {
     close();
     flash(c.id);
     const msg =
-      chosen === 'partner' ? `Added · ${p} has it` : chosen === 'me' ? 'Added · You have it' : 'Added · Not decided';
+      (chosen === 'partner' ? `Added · ${p} has it` : chosen === 'me' ? 'Added · You have it' : 'Added · Not decided') +
+      (calNote ? ` ·${calNote}` : '');
     showToast(msg, [
       { label: 'View', onPress: () => router.push(`/commitment/${c.id}`) },
       { label: 'Undo', onPress: () => run(() => backend.undoCreate(c.id)) },
@@ -264,6 +294,42 @@ export default function AddSheet() {
             </View>
           ) : null}
 
+          {calBusy && !clash ? (
+            <View style={st.clash} accessibilityRole="alert">
+              <Text style={st.clashText}>
+                {calBusy.who === 'me'
+                  ? `You're busy then in your calendar (${calBusy.when}).`
+                  : `${p}'s calendar shows busy then (${calBusy.when}).`}
+                {existing ? ' Pick another time so it stays covered.' : ''}
+              </Text>
+              {!existing ? (
+                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+                  <Chip
+                    label="Pick another time"
+                    onPress={() => {
+                      setShowTime(true);
+                      setCalBusy(null);
+                      setTimeout(() => startRef.current?.focus(), 50);
+                    }}
+                  />
+                  {calBusy.who === 'partner' ? (
+                    <Chip
+                      label="I'll do it instead"
+                      onPress={() => {
+                        setWho('me');
+                        save({ whoOverride: 'me' });
+                      }}
+                    />
+                  ) : null}
+                  <Chip
+                    label={calBusy.who === 'partner' ? 'Assign anyway' : 'Keep it anyway'}
+                    onPress={() => save({ calendarOk: true })}
+                  />
+                </View>
+              ) : null}
+            </View>
+          ) : null}
+
           {clash ? (
             <View style={st.clash} accessibilityRole="alert">
               <Text style={st.clashText}>
@@ -319,7 +385,7 @@ export default function AddSheet() {
         </ScrollView>
         <Button
           title={saveLabel}
-          disabled={!canSave || (!!clash && !!existing)}
+          disabled={!canSave || ((!!clash || !!calBusy) && !!existing)}
           busy={busy}
           onPress={() => save({ override: !!clash && who === 'partner' })}
         />

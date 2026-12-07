@@ -4,6 +4,7 @@ import { KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, TextInput,
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { daysUntil, isOnTheDay } from '../../domain/rules';
 import type { ClashInfo } from '../../domain/types';
+import { useActions } from '../../screens/actions';
 import { useApp } from '../../state/AppState';
 import { Button } from '../../ui/components';
 import { relativeDay, shortDate } from '../../ui/format';
@@ -29,6 +30,9 @@ export default function CantDoSheet() {
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
   const [clash, setClash] = useState<ClashInfo | null>(null);
+  // FR13: the partner's own calendar shows them busy then (times only).
+  const [calBusy, setCalBusy] = useState<string | null>(null);
+  const { busyCheck } = useActions();
   const close = () => (router.canGoBack() ? router.back() : router.replace('/'));
   if (!c || !snapshot) return null;
   const p = partner?.displayName ?? 'your partner';
@@ -38,11 +42,21 @@ export default function CantDoSheet() {
   const send = async (override = false) => {
     setBusy(true);
     if (how === 'ask') {
+      let note = '';
+      if (!override && partner) {
+        const b = await busyCheck(partner.id, c);
+        if (b.status === 'busy') {
+          setCalBusy(b.when ?? '');
+          setBusy(false);
+          return;
+        }
+        if (b.status === 'failed') note = ` Couldn't check ${p}'s calendar.`;
+      }
       const r = await run(() => backend.requestHandoff(c.id, c.version, finalReason, override));
       setBusy(false);
       if (r.ok) {
         close();
-        showToast(`Asked ${p}. It's still yours until ${p} answers.`);
+        showToast(`Asked ${p}. It's still yours until ${p} answers.${note}`);
       } else if (r.error.code === 'clash') setClash(r.error.clash ?? null);
       else close();
     } else {
@@ -124,6 +138,13 @@ export default function CantDoSheet() {
             />
           ) : null}
         </View>
+
+        {calBusy !== null && !clash && how === 'ask' ? (
+          <View style={st.clash} accessibilityRole="alert">
+            <Text style={st.clashText}>{p}'s calendar shows busy then ({calBusy}).</Text>
+            <Button title="Ask anyway" kind="secondary" onPress={() => send(true)} />
+          </View>
+        ) : null}
 
         {clash ? (
           <View style={st.clash} accessibilityRole="alert">

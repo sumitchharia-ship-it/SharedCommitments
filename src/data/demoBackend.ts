@@ -3,7 +3,8 @@ import { localNow } from '../domain/rules';
 import type { AiField, CommitmentPatch, MemberId, NewCommitment } from '../domain/types';
 import { forwardingAddress } from '../forwarding/info';
 import { copyFor, type Category, type PendingNotice } from '../../supabase/functions/_shared/plan';
-import type { Backend, ForwardingInfo, NotificationSettings, Snapshot } from './backend';
+import type { Backend, BusyAnswer, CalendarStatus, ForwardingInfo, NotificationSettings, Snapshot } from './backend';
+import { zonedInstant } from '../../supabase/functions/_shared/calendar';
 
 const defaultSettings = (): NotificationSettings => ({
   hideTitles: false,
@@ -248,6 +249,68 @@ export class DemoBackend implements Backend {
       this.emit();
     }
     return this.forwarding();
+  }
+
+  // --- Your own calendar (FR13), pretend: Daniel's Google calendar shows him at work 09:00–17:00 on weekdays ---
+  private cal = new Map<MemberId, CalendarStatus>([
+    [
+      DEMO_DANIEL,
+      { provider: 'google', scope: 'all', accountLabel: 'Google Calendar', lastError: null, prompted: true, partnerProvider: null },
+    ],
+  ]);
+  private myCal(): CalendarStatus {
+    if (!this.cal.has(this.viewAs)) {
+      this.cal.set(this.viewAs, {
+        provider: null,
+        scope: 'all',
+        accountLabel: null,
+        lastError: null,
+        prompted: false,
+        partnerProvider: null,
+      });
+    }
+    return this.cal.get(this.viewAs)!;
+  }
+  async calendarStatus() {
+    const other = this.viewAs === DEMO_PRIYA ? DEMO_DANIEL : DEMO_PRIYA;
+    return { ...this.myCal(), partnerProvider: this.cal.get(other)?.provider ?? null };
+  }
+  async connectGoogleCalendar() {
+    Object.assign(this.myCal(), { provider: 'google', accountLabel: 'Google Calendar', prompted: true });
+    this.emit();
+    return 'connected' as const;
+  }
+  async connectAppleCalendar() {
+    Object.assign(this.myCal(), { provider: 'apple', accountLabel: null, prompted: true });
+    this.emit();
+  }
+  async disconnectCalendar() {
+    Object.assign(this.myCal(), { provider: null, accountLabel: null });
+    this.emit();
+  }
+  async setCalendarScope(scope: 'all' | 'got_it') {
+    this.myCal().scope = scope;
+    this.emit();
+  }
+  async markCalendarPrompted() {
+    this.myCal().prompted = true;
+  }
+  async uploadBusy() {}
+  async busyAt(memberId: MemberId, from: string, to: string): Promise<BusyAnswer> {
+    if (!this.cal.get(memberId)?.provider) return { status: 'not_connected' };
+    if (memberId !== DEMO_DANIEL) return { status: 'free' };
+    const tz = this.store.state.space.timezone;
+    const f = new Date(from);
+    const t = new Date(to);
+    for (let d = new Date(f.getTime() - 86_400_000); d <= t; d = new Date(d.getTime() + 86_400_000)) {
+      const date = localNow(tz, d).date;
+      const day = new Date(`${date}T12:00:00Z`).getUTCDay();
+      if (day === 0 || day === 6) continue;
+      const s = zonedInstant(date, '09:00', tz);
+      const e = zonedInstant(date, '17:00', tz);
+      if (s < t && e > f) return { status: 'busy', from: s.toISOString(), to: e.toISOString() };
+    }
+    return { status: 'free' };
   }
 
   private mySettings(): NotificationSettings {
