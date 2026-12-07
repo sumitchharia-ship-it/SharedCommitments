@@ -70,6 +70,17 @@ npm run typecheck
 - **After saving** (FR1): the sheet closes, the row highlights, "Added · Daniel has it" with View and Undo. Undo within the window means the partner is never told (the notice waits in the outbox).
 - **Delete / Restore** (7 days), **Mark done**, **stale-write protection** (a version number on every item).
 
+## Share to TeamHome
+
+From Mail, Messages, WhatsApp, Safari or any app, Share → **Add to TeamHome** (iPhone) or **TeamHome**
+(Android) opens the Add sheet with the title filled in from what was shared. Any other lines and links go in the
+note. TeamHome doesn't guess the date: the person picks the day, chooses who's handling it and saves (PRD FR1,
+"no parsing or AI in MVP"). A share before sign-in waits until the space is open.
+
+It needs the app's own build (not Expo Go, not the web). On iPhone the share extension uses the App Group
+`group.app.teamhome`, which needs the paid Apple Developer account; EAS sets it up during `eas build`.
+Logic: `src/share/capture.ts`; wiring: `src/app/_layout.tsx` (expo-share-intent).
+
 ## Notifications
 
 Changes the partner needs to know about are queued in `notification_outbox`
@@ -112,5 +123,4 @@ sends retry with backoff and give up after 5 attempts.
 
 ## Not in this first cut
 
-Week view, share-sheet
-capture, repeating items, own-calendar connect (FR13) and AI email capture (FR12).
+Week view, repeating items, own-calendar connect (FR13) and AI email capture (FR12).
