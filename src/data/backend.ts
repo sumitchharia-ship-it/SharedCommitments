@@ -9,6 +9,18 @@ import type {
   Space,
 } from '../domain/types';
 
+export interface NotificationSettings {
+  hideTitles: boolean;
+  /** auto: email only while push is off. */
+  emailUpdates: 'auto' | 'on' | 'off';
+  quietStart: string;
+  quietEnd: string;
+  pushPromptCount: number;
+  pushStatus: 'granted' | 'denied' | null;
+  hasDevice: boolean;
+  emailSwitchExplained: boolean;
+}
+
 /** Everything one signed-in person can see. */
 export interface Snapshot {
   space: Space;
@@ -43,4 +55,12 @@ export interface Backend {
   remove(id: string, version: number): Promise<Commitment>;
   restore(id: string): Promise<Commitment>;
   setDone(id: string, version: number, done: boolean): Promise<Commitment>;
+
+  // Notifications (FR11)
+  notificationSettings(): Promise<NotificationSettings>;
+  setNotificationSettings(patch: Partial<Pick<NotificationSettings, 'hideTitles' | 'emailUpdates'>>): Promise<NotificationSettings>;
+  recordPushPrompt(result: 'granted' | 'denied'): Promise<NotificationSettings>;
+  /** Returns true the first time push takes over from email, so the app can say so once. */
+  registerPushDevice(token: string, platform: 'ios' | 'android'): Promise<{ explainEmailSwitch: boolean }>;
+  unregisterPushDevice(token: string): Promise<void>;
 }

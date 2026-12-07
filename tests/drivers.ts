@@ -2,7 +2,7 @@
  * Two drivers for the same scenarios: the in-memory engine (demo mode) and
  * the real Postgres migration running in PGlite. Both must behave the same.
  */
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { PGlite } from '@electric-sql/pglite';
 import { CoupleStore, type OwnerChange } from '../src/domain/engine';
@@ -139,12 +139,13 @@ const MIGRATIONS = join(__dirname, '..', 'supabase', 'migrations');
 /** Minimal stand-in for Supabase's auth schema and roles. */
 const AUTH_STUB = `
 create schema auth;
-create table auth.users (id uuid primary key);
+create table auth.users (id uuid primary key, email text);
 create function auth.uid() returns uuid language sql stable as $$
   select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid
 $$;
 create role anon nologin;
 create role authenticated nologin;
+create role service_role nologin;
 grant usage on schema auth to anon, authenticated;
 grant execute on function auth.uid() to anon, authenticated;
 `;
@@ -152,7 +153,9 @@ grant execute on function auth.uid() to anon, authenticated;
 export async function newDatabase(): Promise<PGlite> {
   const db = new PGlite();
   await db.exec(AUTH_STUB);
-  await db.exec(readFileSync(join(MIGRATIONS, '20261201000000_core.sql'), 'utf8'));
+  for (const f of readdirSync(MIGRATIONS).filter((x) => x.endsWith('.sql')).sort()) {
+    await db.exec(readFileSync(join(MIGRATIONS, f), 'utf8'));
+  }
   return db;
 }
 

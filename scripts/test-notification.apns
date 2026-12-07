@@ -1,0 +1,9 @@
+{
+  "Simulator Target Bundle": "app.teamhome",
+  "aps": {
+    "alert": { "title": "Priya assigned you: Dentist check-up (Maya)", "body": "Thu 10:00. Tap Got it so Priya knows it's covered." },
+    "sound": "default",
+    "category": "assignment"
+  },
+  "body": { "kind": "assignment", "commitmentId": null }
+}

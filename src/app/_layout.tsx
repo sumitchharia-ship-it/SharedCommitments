@@ -6,13 +6,16 @@ import { PlusJakartaSans_700Bold } from '@expo-google-fonts/plus-jakarta-sans/70
 import { useFonts } from 'expo-font';
 import Stack from 'expo-router/stack';
 import { StatusBar } from 'expo-status-bar';
-import { useMemo } from 'react';
+import * as Linking from 'expo-linking';
+import { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import type { Backend } from '../data/backend';
 import { DemoBackend } from '../data/demoBackend';
 import { makeClient, supabaseConfig, SupabaseBackend } from '../data/supabaseBackend';
 import { AppProvider, useApp } from '../state/AppState';
+import { loadPendingInvite, parseInviteCode, savePendingInvite } from '../invite/link';
+import { NotifyHost } from '../notify/NotifyHost';
 import { Onboarding } from '../screens/Onboarding';
 import { ToastHost } from '../ui/Toast';
 import { color } from '../ui/theme';
@@ -23,8 +26,37 @@ function chooseBackend(): Backend {
   return cfg ? new SupabaseBackend(makeClient(cfg.url, cfg.key)) : new DemoBackend();
 }
 
+/** An invite code from a tapped link, kept until the partner has joined. */
+function usePendingInvite() {
+  const url = Linking.useURL();
+  const [code, setCode] = useState<string | null>(null);
+  useEffect(() => {
+    loadPendingInvite().then((saved) => saved && setCode((c) => c ?? saved));
+  }, []);
+  useEffect(() => {
+    const fromLink = parseInviteCode(url);
+    if (fromLink) {
+      setCode(fromLink);
+      savePendingInvite(fromLink);
+    }
+  }, [url]);
+  const clear = () => {
+    setCode(null);
+    savePendingInvite(null);
+  };
+  return [code, clear] as const;
+}
+
 function Gate() {
-  const { loading, snapshot, backend } = useApp();
+  const { loading, snapshot, backend, showToast } = useApp();
+  const [invite, clearInvite] = usePendingInvite();
+  // Someone already in a space tapped an invite link (often their own).
+  useEffect(() => {
+    if (snapshot && invite) {
+      clearInvite();
+      showToast(`You're already in ${snapshot.space.name}. Invite links are for joining a new space.`);
+    }
+  }, [snapshot, invite]); // eslint-disable-line react-hooks/exhaustive-deps
   if (loading) {
     return (
       <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: color.bg }}>
@@ -32,14 +64,21 @@ function Gate() {
       </View>
     );
   }
-  if (!snapshot && backend instanceof SupabaseBackend) return <Onboarding backend={backend} />;
+  if (!snapshot && backend instanceof SupabaseBackend)
+    return <Onboarding backend={backend} invite={invite} onInviteHandled={clearInvite} />;
   return (
-    <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: color.bg } }}>
-      <Stack.Screen name="index" />
-      <Stack.Screen name="commitment/[id]" />
-      <Stack.Screen name="add" options={{ presentation: 'transparentModal', animation: 'slide_from_bottom' }} />
-      <Stack.Screen name="cant-do/[id]" options={{ presentation: 'transparentModal', animation: 'slide_from_bottom' }} />
-    </Stack>
+    <>
+      <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: color.bg } }}>
+        <Stack.Screen name="index" />
+        <Stack.Screen name="commitment/[id]" />
+        <Stack.Screen name="add" options={{ presentation: 'transparentModal', animation: 'slide_from_bottom' }} />
+        <Stack.Screen
+          name="cant-do/[id]"
+          options={{ presentation: 'transparentModal', animation: 'slide_from_bottom' }}
+        />
+      </Stack>
+      <NotifyHost />
+    </>
   );
 }
 

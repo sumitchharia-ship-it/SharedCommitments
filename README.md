@@ -23,11 +23,21 @@ handoff and accept it.
 
 1. Create a project at supabase.com.
 2. Apply the schema: `supabase link --project-ref <ref>` then `supabase db push`
-   (or paste `supabase/migrations/*.sql` into the SQL editor).
-3. Auth → Providers → Email: turn on email sign-in. Auth → Email templates → Magic Link:
-   include `{{ .Token }}` so the email carries the 6-digit code.
+   (or paste `supabase/migrations/*.sql` into the SQL editor, in name order).
+3. Sign-in (Auth → Providers):
+   - **Email**: on. Auth → Email templates → Magic Link: include `{{ .Token }}` so the email carries the 6-digit code.
+   - **Google**: make an OAuth client in Google Cloud (type "Web application"), paste its client ID and secret into the
+     Google provider, and add `https://<project-ref>.supabase.co/auth/v1/callback` as its redirect URI in Google Cloud.
+   - **Apple** (iPhone): needs the paid Apple Developer account. Turn on Sign in with Apple for the app ID
+     `app.teamhome`, then add `app.teamhome` under Client IDs in the Apple provider.
+   - Auth → URL Configuration → Redirect URLs: add `teamhome://**`, `exp://**` (development) and your web address.
 4. Copy `.env.example` to `.env` and fill in the project URL and anon key.
-5. `npm start`. You'll see sign-in, then "Start your shared space" or "Got an invite code?".
+5. `npm start`. You'll see Continue with Apple / Google (or email), then "Start your shared space".
+
+**Invite links.** You → Send invite link shares a link the partner taps to join, with no code to type; the code still
+works on its own. Links use `teamhome://join/<code>` until you have a website. With one, set
+`EXPO_PUBLIC_INVITE_BASE_URL=https://yourdomain` so links are normal web links (they open the web app, or the
+installed app once iOS universal links / Android app links are set up for the domain).
 
 ## How it fits together
 
@@ -38,10 +48,12 @@ handoff and accept it.
 | `src/domain/engine.ts` | The same state machine in memory. Powers demo mode. |
 | `src/data/` | `SupabaseBackend` (real) and `DemoBackend` (in-memory) behind one interface. |
 | `src/app/` | Screens (Expo Router): Upcoming / Needs action / You tabs, Add sheet, commitment detail, Can't do it sheet. |
+| `supabase/functions/` | Notification delivery. `_shared/plan.ts` holds the rules (quiet hours, batching, daily cap, wording) as pure code; `_shared/worker.ts` runs one pass; `deliver-notifications/` is the Edge Function that wires it to Expo push and Resend email. |
+| `src/notify/` | Push on the phone: permission primer, device registration, notification buttons. |
 | `tests/` | `ownership.test.ts` runs every scenario against **both** the in-memory engine and the real migration (in PGlite), so the two can't drift. `database.test.ts` covers joining and row level security. |
 
 ```bash
-npm test           # 65 tests, about 1 minute
+npm test           # about 100 tests, about 1 minute
 npm run typecheck
 ```
 
@@ -58,8 +70,47 @@ npm run typecheck
 - **After saving** (FR1): the sheet closes, the row highlights, "Added · Daniel has it" with View and Undo. Undo within the window means the partner is never told (the notice waits in the outbox).
 - **Delete / Restore** (7 days), **Mark done**, **stale-write protection** (a version number on every item).
 
+## Notifications
+
+Changes the partner needs to know about are queued in `notification_outbox`
+(after the 6 second undo window). Every minute a worker sends them.
+
+**What gets sent** (FR11, FR5): assignment, Can't do it, handoff asked /
+accepted / declined, time changed, taken back, a reminder 24 hours before
+anything you own that has a time (not if you added it under 2 hours before),
+and a nudge to both of you when something is still Not decided 48 hours on.
+
+**Rules** (`supabase/functions/_shared/plan.ts`):
+- Quiet hours 22:00–07:00: held until morning, unless it starts before then, in which case it's sent silently.
+- Several assignments within 10 minutes arrive as one ("Priya assigned you 3 commitments").
+- At most 5 non-urgent notifications a day, then one "N more things from Priya today". Anything within 24 hours is urgent and always sent.
+- Push if the phone is registered; otherwise email (Email updates: Auto). On means both, Off means never email.
+- Hide titles on the lock screen swaps the title for "something".
+- Buttons: Got it, Accept, Decline, I'll do it, Give work from the notification; Can't do it and Ask to hand off open the app. If the item changed since, nothing happens and the app opens on the latest ("Priya just updated this").
+
+**Set it up**
+
+1. Push needs an EAS project: `npx eas init`, which fills `expo.extra.eas.projectId` in `app.json`, then a development build (`npx eas build --profile development`). Expo Go can't receive push on Android.
+2. Email uses [Resend](https://resend.com). Verify a sending domain and make an API key.
+3. Deploy the function and set its secrets:
+   ```bash
+   supabase functions deploy deliver-notifications --no-verify-jwt
+   supabase secrets set CRON_SECRET=<long random string> RESEND_API_KEY=<key> EMAIL_FROM="TeamHome <hello@yourdomain>"
+   # optional: EXPO_ACCESS_TOKEN if push security is on for the Expo project
+   ```
+4. Schedule it every minute (SQL editor; enable the `pg_cron` and `pg_net` extensions first):
+   ```sql
+   select cron.schedule('deliver-notifications', '* * * * *', $$
+     select net.http_post(
+       url := 'https://<project-ref>.supabase.co/functions/v1/deliver-notifications',
+       headers := jsonb_build_object('Authorization', 'Bearer <CRON_SECRET>')
+     );
+   $$);
+   ```
+`delivery_log` records every push and email sent, with any error. Failed
+sends retry with backoff and give up after 5 attempts.
+
 ## Not in this first cut
 
-Push and email delivery (notices are queued in `notification_outbox` for a
-worker), Week view, Apple / Google sign-in and deep-link invites, share-sheet
+Week view, share-sheet
 capture, repeating items, own-calendar connect (FR13) and AI email capture (FR12).

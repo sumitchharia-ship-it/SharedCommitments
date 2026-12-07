@@ -1,9 +1,26 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import * as AppleAuthentication from 'expo-apple-authentication';
+import * as Crypto from 'expo-crypto';
+import * as Linking from 'expo-linking';
+import * as WebBrowser from 'expo-web-browser';
 import { Platform } from 'react-native';
 import type { OwnerChange } from '../domain/engine';
 import type { Commitment, CommitmentPatch, Member, NewCommitment } from '../domain/types';
-import type { Backend, Snapshot } from './backend';
+import type { Backend, NotificationSettings, Snapshot } from './backend';
+
+function toSettings(j: Record<string, unknown>): NotificationSettings {
+  return {
+    hideTitles: !!j.hide_titles,
+    emailUpdates: (j.email_updates as NotificationSettings['emailUpdates']) ?? 'auto',
+    quietStart: String(j.quiet_start ?? '22:00'),
+    quietEnd: String(j.quiet_end ?? '07:00'),
+    pushPromptCount: Number(j.push_prompt_count ?? 0),
+    pushStatus: (j.push_status as NotificationSettings['pushStatus']) ?? null,
+    hasDevice: !!j.has_device,
+    emailSwitchExplained: !!j.email_switch_explained,
+  };
+}
 import { rowToCommitment, rowToEvent, toDomainError, type CommitmentRow, type EventRow } from './mapping';
 
 export function supabaseConfig(): { url: string; key: string } | null {
@@ -19,8 +36,16 @@ export function makeClient(url: string, key: string): SupabaseClient {
       autoRefreshToken: true,
       persistSession: true,
       detectSessionInUrl: Platform.OS === 'web',
+      // PKCE so Google sign-in can come back to the app with a one-time code.
+      flowType: 'pkce',
     },
   });
+}
+
+export interface InvitePreview {
+  inviterName: string;
+  inviteeName: string;
+  spaceName: string;
 }
 
 /** Every change is a server transition (supabase/migrations); reads go through RLS. */
@@ -130,7 +155,108 @@ export class SupabaseBackend implements Backend {
   restore = (id: string) => this.call('restore_commitment', { p_id: id });
   setDone = (id: string, v: number, d: boolean) => this.call('set_done', { p_id: id, p_version: v, p_done: d });
 
+  // --- Notifications (FR11) ---
+
+  private async json(fn: string, args: Record<string, unknown> = {}) {
+    const { data, error } = await this.client.rpc(fn, args);
+    if (error) throw toDomainError(error);
+    return data as Record<string, unknown>;
+  }
+  notificationSettings = async () => toSettings(await this.json('my_notification_settings'));
+  setNotificationSettings = async (p: Partial<Pick<NotificationSettings, 'hideTitles' | 'emailUpdates'>>) =>
+    toSettings(
+      await this.json('set_notification_settings', {
+        p_hide_titles: p.hideTitles ?? null,
+        p_email_updates: p.emailUpdates ?? null,
+      }),
+    );
+  recordPushPrompt = async (result: 'granted' | 'denied') =>
+    toSettings(await this.json('record_push_prompt', { p_result: result }));
+  registerPushDevice = async (token: string, platform: 'ios' | 'android') => {
+    const j = await this.json('register_push_device', { p_token: token, p_platform: platform });
+    return { explainEmailSwitch: !!j.explain_email_switch };
+  };
+  unregisterPushDevice = async (token: string) => {
+    await this.client.rpc('unregister_push_device', { p_token: token });
+  };
+
   // --- Sign-in and space setup (FR8 email code, FR9 create / join) ---
+
+  /** Who invited this code's holder, shown before sign-in. Null when the code no longer works. */
+  async invitePreview(code: string): Promise<InvitePreview | null> {
+    const { data, error } = await this.client.rpc('invite_preview', { p_code: code });
+    if (error) throw toDomainError(error);
+    const j = data as Record<string, unknown>;
+    if (!j?.valid) return null;
+    return {
+      inviterName: String(j.inviter_name ?? ''),
+      inviteeName: String(j.invitee_name ?? ''),
+      spaceName: String(j.space_name ?? ''),
+    };
+  }
+
+  /** Sign in with Apple (iPhone). Returns the first name Apple shares the first time, if any. */
+  async signInWithApple(): Promise<string | null> {
+    const rawNonce = Crypto.randomUUID();
+    const hashed = await Crypto.digestStringAsync(Crypto.CryptoDigestAlgorithm.SHA256, rawNonce);
+    const cred = await AppleAuthentication.signInAsync({
+      requestedScopes: [
+        AppleAuthentication.AppleAuthenticationScope.FULL_NAME,
+        AppleAuthentication.AppleAuthenticationScope.EMAIL,
+      ],
+      nonce: hashed,
+    });
+    if (!cred.identityToken) throw new Error('Apple did not return a sign-in token. Try again.');
+    const { error } = await this.client.auth.signInWithIdToken({
+      provider: 'apple',
+      token: cred.identityToken,
+      nonce: rawNonce,
+    });
+    if (error) throw error;
+    const given = cred.fullName?.givenName ?? null;
+    if (given) await this.client.auth.updateUser({ data: { given_name: given } }).catch(() => {});
+    return given;
+  }
+
+  /**
+   * Sign in with Google in the system browser sheet. On web the page itself
+   * goes to Google and comes back; the session is picked up from the URL.
+   * Returns false when the person closed the sheet.
+   */
+  async signInWithGoogle(): Promise<boolean> {
+    if (Platform.OS === 'web') {
+      const { error } = await this.client.auth.signInWithOAuth({
+        provider: 'google',
+        options: { redirectTo: window.location.origin },
+      });
+      if (error) throw error;
+      return true;
+    }
+    const redirectTo = Linking.createURL('auth-callback');
+    const { data, error } = await this.client.auth.signInWithOAuth({
+      provider: 'google',
+      options: { redirectTo, skipBrowserRedirect: true },
+    });
+    if (error) throw error;
+    const result = await WebBrowser.openAuthSessionAsync(data.url, redirectTo);
+    if (result.type !== 'success') return false;
+    const { queryParams } = Linking.parse(result.url);
+    const code = typeof queryParams?.code === 'string' ? queryParams.code : null;
+    if (!code) throw new Error(String(queryParams?.error_description ?? 'Google sign-in did not finish. Try again.'));
+    const ex = await this.client.auth.exchangeCodeForSession(code);
+    if (ex.error) throw ex.error;
+    return true;
+  }
+
+  /** First name from the sign-in provider, to prefill "Your first name". */
+  async providerFirstName(): Promise<string | null> {
+    const { data } = await this.client.auth.getUser();
+    const m = (data.user?.user_metadata ?? {}) as Record<string, unknown>;
+    const given = m.given_name ?? m.first_name;
+    if (typeof given === 'string' && given.trim()) return given.trim();
+    const full = m.full_name ?? m.name;
+    return typeof full === 'string' && full.trim() ? full.trim().split(/\s+/)[0] : null;
+  }
 
   async sendCode(email: string) {
     const { error } = await this.client.auth.signInWithOtp({ email, options: { shouldCreateUser: true } });
