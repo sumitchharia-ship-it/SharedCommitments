@@ -1,23 +1,49 @@
 import { router } from 'expo-router';
-import { useMemo } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Pressable, ScrollView, StyleSheet, Text, View, type ScrollViewInstance } from 'react-native';
 import { inbox, upcomingByDate } from '../domain/rules';
+import { loadUpcomingView, saveUpcomingView, type UpcomingView } from '../state/prefs';
 import { useApp } from '../state/AppState';
 import { Avatar, avatarColor, Card, CommitmentRow, HandoffPill, NotDecidedPill, OwnerPill, SectionLabel } from '../ui/components';
 import { dayHeader } from '../ui/format';
 import { Chevron } from '../ui/icons';
+import { firstDayOfWeek } from '../ui/locale';
 import { color, font } from '../ui/theme';
+import { WeekView } from './Week';
 
-/** Upcoming, List view (FR1): date-grouped, every row shows owner and state. */
+/**
+ * Upcoming (FR1): one tab with a List / Week switch. List is date-grouped and
+ * every row shows owner and state; Week is the compact strip and agenda. The
+ * switch remembers the last choice per person.
+ */
 export function UpcomingScreen({ onOpenInbox }: { onOpenInbox: () => void }) {
   const { snapshot, now, nameOf, me, partner, highlightId } = useApp();
   const groups = useMemo(() => (snapshot ? upcomingByDate(snapshot.commitments, now) : []), [snapshot, now]);
   const waiting = useMemo(() => (snapshot ? inbox(snapshot.commitments, snapshot.me, now).length : 0), [snapshot, now]);
+  const [view, setView] = useState<UpcomingView>('list');
+  const firstDay = useMemo(firstDayOfWeek, []);
+  const scroller = useRef<ScrollViewInstance>(null);
+  const weekTop = useRef(0);
+  const meId = me?.id;
+  useEffect(() => {
+    if (!meId) return;
+    let live = true;
+    loadUpcomingView(meId).then((v) => {
+      if (live && v) setView(v);
+    });
+    return () => {
+      live = false;
+    };
+  }, [meId]);
   if (!snapshot || !me) return null;
   const members = snapshot.members;
+  const choose = (v: UpcomingView) => {
+    setView(v);
+    saveUpcomingView(me.id, v);
+  };
 
   return (
-    <ScrollView contentContainerStyle={st.content}>
+    <ScrollView ref={scroller} contentContainerStyle={st.content}>
       <View style={st.header}>
         <View style={{ flex: 1 }}>
           <Text style={st.spaceName}>{snapshot.space.name}</Text>
@@ -48,7 +74,28 @@ export function UpcomingScreen({ onOpenInbox }: { onOpenInbox: () => void }) {
         </Card>
       ) : null}
 
-      {waiting > 0 ? (
+      <ViewSwitch value={view} onChange={choose} />
+
+      {view === 'week' ? (
+        <View
+          onLayout={(e) => {
+            weekTop.current = e.nativeEvent.layout.y;
+          }}
+        >
+          <WeekView
+            commitments={snapshot.commitments}
+            members={members}
+            me={me.id}
+            now={now}
+            firstDay={firstDay}
+            highlightId={highlightId}
+            onOpenInbox={onOpenInbox}
+            scrollTo={(y) => scroller.current?.scrollTo({ y: Math.max(0, weekTop.current + y - 8), animated: true })}
+          />
+        </View>
+      ) : null}
+
+      {view === 'list' && waiting > 0 ? (
         <Pressable
           onPress={onOpenInbox}
           accessibilityRole="button"
@@ -62,7 +109,7 @@ export function UpcomingScreen({ onOpenInbox }: { onOpenInbox: () => void }) {
         </Pressable>
       ) : null}
 
-      {groups.length === 0 ? (
+      {view === 'week' ? null : groups.length === 0 ? (
         <Card style={{ gap: 14, marginTop: 8 }}>
           <Text style={st.emptyTitle}>Nothing coming up yet</Text>
           <Text style={st.emptyBody}>Add the first thing either of you needs to remember. Every item shows one of three states:</Text>
@@ -102,7 +149,40 @@ export function UpcomingScreen({ onOpenInbox }: { onOpenInbox: () => void }) {
   );
 }
 
+function ViewSwitch({ value, onChange }: { value: UpcomingView; onChange: (v: UpcomingView) => void }) {
+  return (
+    <View style={st.switch} accessibilityRole="tablist" accessibilityLabel="Upcoming view">
+      {(['list', 'week'] as const).map((v) => {
+        const on = value === v;
+        return (
+          <Pressable
+            key={v}
+            onPress={() => onChange(v)}
+            accessibilityRole="tab"
+            accessibilityState={{ selected: on }}
+            aria-selected={on}
+            style={[st.switchBtn, on && st.switchOn]}
+          >
+            <Text style={[st.switchText, on && { color: color.text }]}>{v === 'list' ? 'List' : 'Week'}</Text>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
 const st = StyleSheet.create({
+  switch: { flexDirection: 'row', gap: 4, backgroundColor: color.pill, borderRadius: 12, padding: 4, marginBottom: 6 },
+  switchBtn: { flex: 1, height: 36, borderRadius: 9, alignItems: 'center', justifyContent: 'center' },
+  switchOn: {
+    backgroundColor: color.white,
+    shadowColor: '#3E5C52',
+    shadowOpacity: 0.14,
+    shadowRadius: 3,
+    shadowOffset: { width: 0, height: 1 },
+    elevation: 1,
+  },
+  switchText: { fontFamily: font.semibold, fontSize: 14, color: color.textSecondary },
   content: { padding: 20, paddingTop: 24, paddingBottom: 40, gap: 6, width: '100%', maxWidth: 640, alignSelf: 'center' },
   header: { flexDirection: 'row', alignItems: 'center', marginBottom: 8 },
   spaceName: { fontFamily: font.semibold, fontSize: 13, color: color.muted },

@@ -2,7 +2,7 @@
 
 A shared list for couples where every commitment has an owner you both know about.
 This is the Phase 1 core from PRD v0.10: the shared list, assigning, Got it,
-Can't do it and handoffs.
+Can't do it and handoffs, plus the Week view of Upcoming.
 
 - **App:** Expo (React Native, TypeScript), one codebase for iPhone and Android. It also runs in a browser for previews.
 - **Backend:** Supabase (Postgres, auth, real-time). Every ownership change is a server function that checks the rules, so both partners always see the same state.
@@ -53,7 +53,7 @@ installed app once iOS universal links / Android app links are set up for the do
 | `tests/` | `ownership.test.ts` runs every scenario against **both** the in-memory engine and the real migration (in PGlite), so the two can't drift. `database.test.ts` covers joining and row level security. |
 
 ```bash
-npm test           # about 100 tests, about 1 minute
+npm test           # about 200 tests, about 1 minute
 npm run typecheck
 ```
 
@@ -68,6 +68,7 @@ npm run typecheck
 - **Time changes** (FR3): moving the partner's item is blocked by a clash and needs a new Got it.
 - **Needs action** (FR5): handoff requests to me, new assignments until Got it, Not decided items (both partners).
 - **After saving** (FR1): the sheet closes, the row highlights, "Added · Daniel has it" with View and Undo. Undo within the window means the partner is never told (the notice waits in the outbox).
+- **Week view** (FR1): Upcoming has a List / Week switch that remembers each person's last choice. Week starts on Sunday, or on the phone's first day of the week. One row holds the week arrows, date range and legend, above a strip of days with a marker per item (the owner's initial, or an open dashed circle for Not decided, so never colour alone). Below it, a compact agenda of the whole week; tapping a day jumps to it. "N still need an owner" opens Needs action.
 - **Delete / Restore** (7 days), **Mark done**, **stale-write protection** (a version number on every item).
 
 ## Share to TeamHome
