@@ -56,8 +56,9 @@ export interface CalendarStatus {
 
 export type BusyAnswer =
   | { status: 'not_connected' }
-  | { status: 'free' }
-  | { status: 'busy'; from: string; to: string }
+  /** asOf: iPhone calendars only, when the phone last sent busy times (null: never). */
+  | { status: 'free'; asOf?: string | null }
+  | { status: 'busy'; from: string; to: string; asOf?: string | null }
   | { status: 'failed' };
 
 /** Everything one signed-in person can see. */

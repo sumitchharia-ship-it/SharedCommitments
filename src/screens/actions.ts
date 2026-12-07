@@ -1,4 +1,4 @@
-import { checkBusy, type BusyCheck } from '../calendar/check';
+import { calendarNote, checkBusy, type BusyCheck } from '../calendar/check';
 import { useApp } from '../state/AppState';
 import type { AiField, Commitment } from '../domain/types';
 import { FIELD_LABEL } from '../forwarding/info';
@@ -36,7 +36,7 @@ export function useActions() {
       );
       return false;
     }
-    return go(b.status === 'failed' ? (who === 'me' ? " Couldn't check your calendar." : ` Couldn't check ${p}'s calendar.`) : '');
+    return go(calendarNote(b, who === 'me' ? 'me' : p));
   };
 
   const clashMessage = (title: string, date: string, time: string, who: string) =>

@@ -55,7 +55,8 @@
           "calendarPermission": "TeamHome adds your shared items to its own calendar and reads only when you're busy.",
           "remindersPermission": false
         }
-      ]
+      ],
+      "expo-background-task"
     ],
     "scheme": "teamhome",
     "experiments": {

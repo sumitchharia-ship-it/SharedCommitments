@@ -5,6 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { daysUntil, isOnTheDay } from '../../domain/rules';
 import type { ClashInfo } from '../../domain/types';
 import { useActions } from '../../screens/actions';
+import { calendarNote } from '../../calendar/check';
 import { useApp } from '../../state/AppState';
 import { Button } from '../../ui/components';
 import { relativeDay, shortDate } from '../../ui/format';
@@ -50,7 +51,7 @@ export default function CantDoSheet() {
           setBusy(false);
           return;
         }
-        if (b.status === 'failed') note = ` Couldn't check ${p}'s calendar.`;
+        note = calendarNote(b, p);
       }
       const r = await run(() => backend.requestHandoff(c.id, c.version, finalReason, override));
       setBusy(false);

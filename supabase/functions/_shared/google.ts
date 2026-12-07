@@ -238,8 +238,8 @@ export async function runGoogleSync(deps: SyncDeps) {
 
 export type BusyAnswer =
   | { status: 'not_connected' }
-  | { status: 'free'; provider: 'google' | 'apple' }
-  | { status: 'busy'; provider: 'google' | 'apple'; from: string; to: string }
+  | { status: 'free'; provider: 'google' | 'apple'; asOf?: string | null }
+  | { status: 'busy'; provider: 'google' | 'apple'; from: string; to: string; asOf?: string | null }
   | { status: 'failed'; provider: 'google' | 'apple' | null };
 
 export interface BusyDeps {
@@ -248,7 +248,14 @@ export interface BusyDeps {
     member: string,
     from: Date,
     to: Date,
-  ): Promise<{ provider: 'google' | 'apple' | null; busy?: boolean; busy_from?: string; busy_to?: string }>;
+  ): Promise<{
+    provider: 'google' | 'apple' | null;
+    busy?: boolean;
+    busy_from?: string;
+    busy_to?: string;
+    /** apple: when the phone last sent busy times. */
+    as_of?: string | null;
+  }>;
   /** google_calendar_token, run with the service role. */
   token(member: string): Promise<{ token: string } | null>;
   google: GoogleClient;
@@ -259,14 +266,16 @@ export async function busyAt(deps: BusyDeps, member: string, from: Date, to: Dat
   const l = await deps.lookup(member, from, to);
   if (!l.provider) return { status: 'not_connected' };
   if (l.provider === 'apple') {
+    const asOf = l.as_of ? new Date(l.as_of).toISOString() : null;
     return l.busy && l.busy_from && l.busy_to
       ? {
           status: 'busy',
           provider: 'apple',
           from: new Date(l.busy_from).toISOString(),
           to: new Date(l.busy_to).toISOString(),
+          asOf,
         }
-      : { status: 'free', provider: 'apple' };
+      : { status: 'free', provider: 'apple', asOf };
   }
   try {
     const t = await deps.token(member);

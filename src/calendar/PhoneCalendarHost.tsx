@@ -1,12 +1,14 @@
 /**
  * Keeps this phone's TeamHome calendar up to date (FR13, iPhone): writes
  * changes a moment after they happen, and sends busy times (start and end
- * only) for the partner's checks each time the app comes to the front.
+ * only) for the partner's checks each time the app comes to the front, and
+ * lets iOS wake the app now and then to send them again (background.ts).
  */
 import { useEffect, useRef } from 'react';
 import { AppState as RNAppState } from 'react-native';
 import { useApp } from '../state/AppState';
 import { busyForUpload, phoneCalendarSupported, syncPhoneCalendar } from './apple';
+import { setBackgroundBusyUpload } from './background';
 
 export function PhoneCalendarHost() {
   const { calendar, snapshot, backend } = useApp();
@@ -26,6 +28,11 @@ export function PhoneCalendarHost() {
       if (timer.current) clearTimeout(timer.current);
     };
   }, [on, snapshot, calendar]);
+
+  useEffect(() => {
+    if (!phoneCalendarSupported || !snapshot) return;
+    setBackgroundBusyUpload(calendar?.provider === 'apple');
+  }, [calendar?.provider, !!snapshot]);
 
   useEffect(() => {
     if (!on) return;

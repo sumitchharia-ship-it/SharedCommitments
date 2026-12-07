@@ -4,6 +4,7 @@ import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { isValidTime } from '../domain/rules';
 import { useActions } from '../screens/actions';
+import { calendarNote } from '../calendar/check';
 import { takePendingCapture } from '../share/capture';
 import type { ClashInfo, Who } from '../domain/types';
 import { useApp } from '../state/AppState';
@@ -90,7 +91,7 @@ export default function AddSheet() {
         setBusy(false);
         return;
       }
-      if (b.status === 'failed') calNote = target === 'me' ? " Couldn't check your calendar." : ` Couldn't check ${p}'s calendar.`;
+      calNote = calendarNote(b, target === 'me' ? 'me' : p);
     }
     if (existing) {
       const r = await run(() =>
