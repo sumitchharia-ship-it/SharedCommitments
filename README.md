@@ -213,6 +213,9 @@ Measures the beta against the PRD's hypotheses (H1-H12), metrics, guardrails and
   shared, forwarding address copied, calendar connect results, free/busy check speed. The server keeps an event only if
   it is in `analytics.event_catalog` and every property is a true/false, a number or a short lowercase word, so a title,
   note, place, name or email address can't be stored even by mistake.
+- **Screens and time** (`src/telemetry/screens.ts`): every screen shown (Upcoming, Needs action, You, item details,
+  Add, Edit, Can't do it) and the seconds spent on it, recorded on leaving. A stay is capped at 10 minutes; time after
+  coming back from the background adds to the stay without counting as another visit.
 - **Switch:** You > Privacy > Share usage data (on by default). Off stops tracking from the phone and the server drops
   that person's events. Demo mode never sends anything.
 
@@ -224,6 +227,8 @@ Measures the beta against the PRD's hypotheses (H1-H12), metrics, guardrails and
 | `select * from analytics.households;` | One row per household: setup stage, who uses it, planning and ownership share, forwarding, calendars |
 | `select * from analytics.scorecard;` | Each PRD metric with its placeholder target and whether there's enough data yet |
 | `select * from analytics.north_star;` | Weekly covered couples, week by week |
+| `select * from analytics.screen_summary;` | Each screen: how many people use it, visits, total and typical time |
+| `select * from analytics.screen_usage;` | The same for each person (partner A made the space, B was invited) |
 
 Leave your own test spaces out: `insert into analytics.excluded_spaces (space_id, note) values ('<space id>', 'my phone');`
 
