@@ -20,6 +20,7 @@ import { AppProvider, useApp } from '../state/AppState';
 import { loadPendingInvite, parseInviteCode, savePendingInvite } from '../invite/link';
 import { NotifyHost } from '../notify/NotifyHost';
 import { PhoneCalendarHost } from '../calendar/PhoneCalendarHost';
+import { TelemetryHost } from '../telemetry/TelemetryHost';
 import '../calendar/background';
 import { draftFromShare, setPendingCapture } from '../share/capture';
 import { Onboarding } from '../screens/Onboarding';
@@ -107,6 +108,7 @@ function Gate() {
       </Stack>
       <NotifyHost />
       <PhoneCalendarHost />
+      <TelemetryHost />
     </>
   );
 }

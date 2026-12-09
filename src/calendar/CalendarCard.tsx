@@ -9,6 +9,7 @@ import { useApp } from '../state/AppState';
 import { Button, Card, SectionLabel } from '../ui/components';
 import { color, font } from '../ui/theme';
 import { askPermission, removePhoneCalendar, phoneCalendarSupported } from './apple';
+import { track } from '../telemetry/track';
 
 const WHY =
   "TeamHome adds your shared items to its own calendar and reads only when you're busy, never what your events are.";
@@ -27,12 +28,14 @@ function useConnect() {
       setWorking(true);
       try {
         const r = await backend.connectGoogleCalendar();
+        track('calendar_connect_result', { provider: 'google', result: r });
         if (r === 'connected')
           await done(
             `Connected. Your shared items now go into a "TeamHome" calendar, and ${p} won't give you something when you're busy.`,
           );
         else if (r === 'failed') showToast("Couldn't connect Google Calendar. Try again, and leave both boxes ticked.");
       } catch {
+        track('calendar_connect_result', { provider: 'google', result: 'failed' });
         showToast("Couldn't connect Google Calendar. Check your connection and try again.");
       } finally {
         setWorking(false);
@@ -47,6 +50,7 @@ function useConnect() {
           return;
         }
         await backend.connectAppleCalendar();
+        track('calendar_connect_result', { provider: 'apple', result: 'connected' });
         await done('Connected. Your shared items now go into a "TeamHome" calendar on this iPhone.');
       } catch {
         showToast("Couldn't connect the calendar. Try again.");
@@ -160,6 +164,7 @@ export function CalendarPrompt() {
         accessibilityRole="button"
         onPress={async () => {
           setHidden(true);
+          track('calendar_connect_result', { provider: 'none', result: 'not_now' });
           await backend.markCalendarPrompted().catch(() => {});
           refreshCalendar();
         }}

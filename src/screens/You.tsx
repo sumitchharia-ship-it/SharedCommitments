@@ -11,6 +11,7 @@ import { forgetThisDevice, turnOnPush } from '../notify/push';
 import { useApp } from '../state/AppState';
 import { Avatar, avatarColor, Button, Card, SectionLabel } from '../ui/components';
 import { color, font } from '../ui/theme';
+import { track } from '../telemetry/track';
 
 /** You tab: who's in the space, inviting the partner, and (demo) switching phones. */
 export function YouScreen() {
@@ -67,7 +68,8 @@ export function YouScreen() {
               style={{ flex: 1 }}
               disabled={!invite}
               onPress={async () => {
-                await Share.share({ message: shareMessage(invite!, me.displayName) });
+                const r = await Share.share({ message: shareMessage(invite!, me.displayName) });
+                if (r.action !== Share.dismissedAction) track('invite_shared', { channel: 'link' });
                 requestPushPrimer();
               }}
             />
@@ -116,6 +118,8 @@ export function YouScreen() {
         </Card>
       ) : null}
 
+      {backend instanceof SupabaseBackend ? <UsageDataCard /> : null}
+
       {backend instanceof SupabaseBackend ? (
         <Button
           title="Sign out on this device"
@@ -128,6 +132,33 @@ export function YouScreen() {
         />
       ) : null}
     </ScrollView>
+  );
+}
+
+/** Usage data (PRD section 8): one switch, on by default, off stops tracking from this phone. */
+function UsageDataCard() {
+  const { usageSharing, setUsageSharing, showToast } = useApp();
+  return (
+    <Card style={{ gap: 12 }}>
+      <SectionLabel>PRIVACY</SectionLabel>
+      <View style={st.row}>
+        <View style={{ flex: 1, gap: 2 }}>
+          <Text style={st.name}>Share usage data</Text>
+          <Text style={st.meta}>
+            Which screens you open and which buttons you tap, so we can make TeamHome better. Never what you write:
+            no titles, notes, places or emails.
+          </Text>
+        </View>
+        <Switch
+          value={usageSharing !== false}
+          onValueChange={(v) =>
+            setUsageSharing(v).catch(() => showToast("Couldn't change that. Check your connection and try again."))
+          }
+          trackColor={{ true: color.primary }}
+          accessibilityLabel="Share usage data"
+        />
+      </View>
+    </Card>
   );
 }
 

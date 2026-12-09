@@ -11,6 +11,7 @@ import { useApp } from '../state/AppState';
 import { Button, Card, SectionLabel } from '../ui/components';
 import { color, font } from '../ui/theme';
 import { recentLine } from './info';
+import { track } from '../telemetry/track';
 
 export function ForwardCard() {
   const { backend, partner, showToast, snapshot } = useApp();
@@ -30,6 +31,7 @@ export function ForwardCard() {
   if (!info) return null;
 
   const copy = async () => {
+    track('forwarding_address_copied', { surface: 'you' });
     try {
       await Clipboard.setStringAsync(info.address);
       showToast('Address copied. Forward any school, clinic or booking email to it.');
@@ -54,7 +56,10 @@ export function ForwardCard() {
           title="Add to contacts"
           kind="secondary"
           style={{ flex: 1 }}
-          onPress={() => Share.share({ message: `TeamHome: ${info.address}` })}
+          onPress={() => {
+            track('forwarding_address_copied', { surface: 'contacts' });
+            Share.share({ message: `TeamHome: ${info.address}` });
+          }}
         />
       </View>
 

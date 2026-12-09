@@ -7,6 +7,7 @@ import { InboxScreen } from '../screens/Inbox';
 import { UpcomingScreen } from '../screens/Upcoming';
 import { YouScreen } from '../screens/You';
 import { useApp } from '../state/AppState';
+import { track } from '../telemetry/track';
 import { InboxIcon, ListIcon, PersonIcon, Plus } from '../ui/icons';
 import { color, font } from '../ui/theme';
 
@@ -29,6 +30,11 @@ export default function Home() {
     () => (snapshot ? inbox(snapshot.commitments, snapshot.me, now).length : 0),
     [snapshot, now],
   );
+  // H1 (both partners consult the view) and H5 (Needs action): which tab was looked at.
+  useEffect(() => {
+    if (tab === 'inbox') track('screen_viewed', { screen: 'needs_action', item_count: badge });
+    else track('screen_viewed', { screen: tab });
+  }, [tab]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <View style={{ flex: 1, backgroundColor: color.bg, paddingTop: insets.top }}>

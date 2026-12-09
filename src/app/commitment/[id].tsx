@@ -21,6 +21,7 @@ import {
 import { stamp, whenLong } from '../../ui/format';
 import { Back, Check, Clock, Pin } from '../../ui/icons';
 import { color, font } from '../../ui/theme';
+import { track } from '../../telemetry/track';
 
 /** Commitment detail (design 2.4) including the handoff states (design 3.3). */
 export default function Detail() {
@@ -188,7 +189,13 @@ export default function Detail() {
           </Text>
         ) : has('got_it') ? (
           <>
-            <Button title="Got it" onPress={() => a.gotIt(c)} />
+            <Button
+              title="Got it"
+              onPress={() => {
+                track('got_it_tapped', { surface: 'detail' });
+                a.gotIt(c);
+              }}
+            />
             <Text style={st.ownerSub}>It's yours. Tap Got it so {p} knows you've seen it.</Text>
           </>
         ) : null}

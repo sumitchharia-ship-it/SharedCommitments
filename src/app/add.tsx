@@ -8,6 +8,7 @@ import { calendarNote } from '../calendar/check';
 import { takePendingCapture } from '../share/capture';
 import type { ClashInfo, Who } from '../domain/types';
 import { useApp } from '../state/AppState';
+import { track } from '../telemetry/track';
 import { Avatar, avatarColor, Button } from '../ui/components';
 import { addDays, relativeDay, shortDate } from '../ui/format';
 import { Close } from '../ui/icons';
@@ -65,6 +66,23 @@ export default function AddSheet() {
   // A different time means a fresh calendar check.
   useEffect(() => setCalBusy(null), [date, start, end, showTime, who]);
 
+  // Clash warnings (FR2, FR13): shown, and what the person chose.
+  const conflict = clash
+    ? ({ source: existing ? 'timechange' : 'assign', against: 'synced' } as const)
+    : calBusy
+      ? ({
+          source: existing ? 'timechange' : calBusy.who === 'me' ? 'add_keep' : 'assign',
+          against: calBusy.who === 'me' ? 'own_calendar' : 'calendar_busy',
+        } as const)
+      : null;
+  const conflictKey = conflict ? `${conflict.source}:${conflict.against}` : null;
+  useEffect(() => {
+    if (conflict) track('conflict_shown', conflict);
+  }, [conflictKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  const chose = (choice: 'othertime' | 'self' | 'assign_anyway' | 'keep') => {
+    if (conflict) track('conflict_resolved', { ...conflict, choice });
+  };
+
   const save = async (opts: { override?: boolean; whoOverride?: Who; calendarOk?: boolean } = {}) => {
     const chosen = opts.whoOverride ?? who;
     setBusy(true);
@@ -116,14 +134,34 @@ export default function AddSheet() {
       return;
     }
     const c = r.value;
+    track('commitment_added', {
+      entry_point: capture ? 'share_sheet' : 'add_tab',
+      who: chosen,
+      has_time: !!startTime,
+      has_location: !!location.trim(),
+      has_note: !!note.trim(),
+      ...(capture ? { found_date: !!capture.date, found_time: !!capture.startTime, found_place: !!capture.location } : {}),
+    });
     close();
     flash(c.id);
     const msg =
       (chosen === 'partner' ? `Added · ${p} has it` : chosen === 'me' ? 'Added · You have it' : 'Added · Not decided') +
       (calNote ? ` ·${calNote}` : '');
     showToast(msg, [
-      { label: 'View', onPress: () => router.push(`/commitment/${c.id}`) },
-      { label: 'Undo', onPress: () => run(() => backend.undoCreate(c.id)) },
+      {
+        label: 'View',
+        onPress: () => {
+          track('add_view_opened');
+          router.push(`/commitment/${c.id}`);
+        },
+      },
+      {
+        label: 'Undo',
+        onPress: () => {
+          track('add_undo_used');
+          return run(() => backend.undoCreate(c.id));
+        },
+      },
     ]);
   };
 
@@ -308,6 +346,7 @@ export default function AddSheet() {
                   <Chip
                     label="Pick another time"
                     onPress={() => {
+                      chose('othertime');
                       setShowTime(true);
                       setCalBusy(null);
                       setTimeout(() => startRef.current?.focus(), 50);
@@ -317,6 +356,7 @@ export default function AddSheet() {
                     <Chip
                       label="I'll do it instead"
                       onPress={() => {
+                        chose('self');
                         setWho('me');
                         save({ whoOverride: 'me' });
                       }}
@@ -324,7 +364,10 @@ export default function AddSheet() {
                   ) : null}
                   <Chip
                     label={calBusy.who === 'partner' ? 'Assign anyway' : 'Keep it anyway'}
-                    onPress={() => save({ calendarOk: true })}
+                    onPress={() => {
+                      chose(calBusy.who === 'partner' ? 'assign_anyway' : 'keep');
+                      save({ calendarOk: true });
+                    }}
                   />
                 </View>
               ) : null}
@@ -344,6 +387,7 @@ export default function AddSheet() {
                   <Chip
                     label="Pick another time"
                     onPress={() => {
+                      chose('othertime');
                       setShowTime(true);
                       setClash(null);
                       setTimeout(() => startRef.current?.focus(), 50);
@@ -352,12 +396,19 @@ export default function AddSheet() {
                   <Chip
                     label="I'll do it instead"
                     onPress={() => {
+                      chose('self');
                       setWho('me');
                       setClash(null);
                       save({ whoOverride: 'me' });
                     }}
                   />
-                  <Chip label="Assign anyway" onPress={() => save({ override: true })} />
+                  <Chip
+                    label="Assign anyway"
+                    onPress={() => {
+                      chose('assign_anyway');
+                      save({ override: true });
+                    }}
+                  />
                 </View>
               ) : null}
             </View>
@@ -388,7 +439,10 @@ export default function AddSheet() {
           title={saveLabel}
           disabled={!canSave || ((!!clash || !!calBusy) && !!existing)}
           busy={busy}
-          onPress={() => save({ override: !!clash && who === 'partner' })}
+          onPress={() => {
+            if (clash && who === 'partner') chose('assign_anyway');
+            save({ override: !!clash && who === 'partner' });
+          }}
         />
       </View>
     </KeyboardAvoidingView>

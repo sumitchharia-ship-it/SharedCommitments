@@ -14,6 +14,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useApp } from '../state/AppState';
 import { Button } from '../ui/components';
 import { color, font } from '../ui/theme';
+import { track } from '../telemetry/track';
 import { handleNotificationAction } from './actions';
 import { configureForeground, pushSupported, registerCategories, syncPushToken, turnOnPush } from './push';
 
@@ -51,6 +52,13 @@ export function NotifyHost() {
     const handle = async (r: Notifications.NotificationResponse | null) => {
       if (!r) return;
       const data = r.notification.request.content.data as { commitmentId?: string | null; kind?: string };
+      // H11: how quickly a notification is acted on. Kind and button only.
+      const shownAt = r.notification.date;
+      track('notification_opened', {
+        kind: data.kind ?? 'unknown',
+        action: r.actionIdentifier === Notifications.DEFAULT_ACTION_IDENTIFIER ? 'open' : r.actionIdentifier,
+        ...(shownAt ? { latency_min: Math.max(0, (Date.now() - shownAt) / 60000) } : {}),
+      });
       const result = await handleNotificationAction(backend, r.actionIdentifier, data);
       await Notifications.clearLastNotificationResponseAsync().catch(() => {});
       await refresh();

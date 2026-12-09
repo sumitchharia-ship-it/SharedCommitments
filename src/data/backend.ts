@@ -1,4 +1,5 @@
 import type { OwnerChange } from '../domain/engine';
+import type { QueuedEvent } from '../telemetry/track';
 import type {
   AiField,
   Commitment,
@@ -127,4 +128,9 @@ export interface Backend {
   uploadBusy(from: string, to: string, blocks: { start: string; end: string }[]): Promise<void>;
   /** Is this member busy then? Google is asked live; an iPhone calendar answers from its last upload. */
   busyAt(memberId: string, from: string, to: string): Promise<BusyAnswer>;
+
+  // Usage tracking (PRD section 8). IDs and metadata only; see src/telemetry/track.ts.
+  trackEvents(events: QueuedEvent[]): Promise<void>;
+  usageSharing(): Promise<boolean>;
+  setUsageSharing(on: boolean): Promise<boolean>;
 }

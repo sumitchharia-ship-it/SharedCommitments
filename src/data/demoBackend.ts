@@ -313,6 +313,17 @@ export class DemoBackend implements Backend {
     return { status: 'free' };
   }
 
+  // Demo mode never sends usage data anywhere.
+  private sharing = true;
+  async trackEvents() {}
+  async usageSharing() {
+    return this.sharing;
+  }
+  async setUsageSharing(on: boolean) {
+    this.sharing = on;
+    return on;
+  }
+
   private mySettings(): NotificationSettings {
     if (!this.settings.has(this.viewAs)) this.settings.set(this.viewAs, defaultSettings());
     return this.settings.get(this.viewAs)!;
