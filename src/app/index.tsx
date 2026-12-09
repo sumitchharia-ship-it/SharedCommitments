@@ -7,7 +7,7 @@ import { InboxScreen } from '../screens/Inbox';
 import { UpcomingScreen } from '../screens/Upcoming';
 import { YouScreen } from '../screens/You';
 import { useApp } from '../state/AppState';
-import { track } from '../telemetry/track';
+import { setHomeTab } from '../telemetry/screens';
 import { InboxIcon, ListIcon, PersonIcon, Plus } from '../ui/icons';
 import { color, font } from '../ui/theme';
 
@@ -30,10 +30,9 @@ export default function Home() {
     () => (snapshot ? inbox(snapshot.commitments, snapshot.me, now).length : 0),
     [snapshot, now],
   );
-  // H1 (both partners consult the view) and H5 (Needs action): which tab was looked at.
+  // Which tab is showing, for screen-level usage (H1, H5).
   useEffect(() => {
-    if (tab === 'inbox') track('screen_viewed', { screen: 'needs_action', item_count: badge });
-    else track('screen_viewed', { screen: tab });
+    setHomeTab(tab, badge);
   }, [tab]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (

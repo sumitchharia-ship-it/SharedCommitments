@@ -16,7 +16,17 @@
 export type Token = string;
 export interface EventProps {
   app_open: { push?: 'granted' | 'denied' | 'undetermined' | 'unsupported'; cold?: boolean };
-  screen_viewed: { screen: 'upcoming' | 'needs_action' | 'you' | 'detail'; view?: 'list' | 'week'; item_count?: number };
+  screen_viewed: {
+    screen: 'upcoming' | 'needs_action' | 'you' | 'detail' | 'add' | 'edit' | 'cant_do';
+    view?: 'list' | 'week';
+    item_count?: number;
+  };
+  screen_time: {
+    screen: EventProps['screen_viewed']['screen'];
+    seconds: number;
+    capped?: boolean;
+    resumed?: boolean;
+  };
   upcoming_view_switched: { view: 'list' | 'week' };
   commitment_added: {
     entry_point: 'add_tab' | 'share_sheet';
