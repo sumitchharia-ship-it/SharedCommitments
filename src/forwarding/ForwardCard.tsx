@@ -151,7 +151,8 @@ export function ForwardCard() {
           <Text style={st.body}>
             <Text style={st.bold}>Gmail:</Text> Settings, See all settings, Forwarding and POP/IMAP, Add a forwarding
             address, paste the address above. Gmail sends a code; it shows up here. Then make a filter (for example
-            everything from your school's address) and choose "Forward it to" this address.
+            everything from your school's address) and choose "Forward it to" this address. Emails Gmail forwards for you
+            count as coming from your Gmail address, and stay Not decided until one of you picks who has them.
           </Text>
           <Text style={st.body}>
             <Text style={st.bold}>Outlook:</Text> Settings, Mail, Rules, Add new rule. Pick the sender, then "Forward

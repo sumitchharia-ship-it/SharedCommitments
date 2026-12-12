@@ -135,6 +135,7 @@ forwarded email to say who has it; otherwise it's Not decided.
 - A calendar invitation (.ics) is read directly. Anything else is read by Claude (`supabase/functions/_shared/extract.ts`).
 - Fields the AI wasn't sure of show as "08:30?". Check shows the sentence from the email and the other choices; the owner's Got it waits for the check.
 - Mail is accepted from your sign-in address. Mail from another address waits, and You asks "Is this your address?" (yes reads it now and from then on).
+- Gmail filters (automatic forwarding) keep the school in From. TeamHome recognises them by the `X-Forwarded-For` line Gmail adds, and trusts it only when Postmark's own SPF check passed for that Gmail account's `+caf_=` sender, so the email counts as coming from your Gmail address. Nobody typed an owner on these, so they arrive Not decided.
 - The email is deleted once read, and after 7 days at most; only the sentence behind an unsure field is kept, for 7 days at most.
 - 50 emails a day, 10 MB each. Spoofed mail (no SPF or DKIM pass) is turned away.
 

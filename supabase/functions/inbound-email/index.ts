@@ -16,6 +16,7 @@ import Anthropic from 'npm:@anthropic-ai/sdk';
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import {
   EVENTS_SCHEMA,
+  gmailAutoForwarder,
   systemPrompt,
   userPrompt,
   type AiAnswer,
@@ -124,6 +125,7 @@ function fromPostmark(body: PostmarkInbound, rawSize: number): ReceivedEmail {
     calendars,
     sizeBytes: rawSize + attachments.reduce((n, a) => n + (a.ContentLength ?? 0), 0),
     authenticated: authenticated(body.Headers ?? []),
+    autoForwardedBy: gmailAutoForwarder(body.Headers ?? []),
   };
 }
 

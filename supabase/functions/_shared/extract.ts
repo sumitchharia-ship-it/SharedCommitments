@@ -49,6 +49,8 @@ export interface ForwardedEmail {
   text: string;
   /** Contents of any text/calendar attachments. */
   calendars: string[];
+  /** Sent on by a mail rule (e.g. a Gmail filter): there is no note from the forwarder above it. */
+  autoForwarded?: boolean;
 }
 
 // ---------------------------------------------------------------------------
@@ -68,6 +70,48 @@ export function gmailConfirmationCode(email: Pick<ForwardedEmail, 'from' | 'subj
   if (!/forwarding-noreply@google\.com/i.test(email.from)) return null;
   const m = /confirmation code:\s*(\d{6,12})/i.exec(email.text) ?? /\((#?\d{6,12})\)/.exec(email.subject);
   return m ? m[1].replace('#', '') : null;
+}
+
+// ---------------------------------------------------------------------------
+// Automatic forwarding (Gmail filters)
+
+export interface MailHeader {
+  Name: string;
+  Value: string;
+}
+
+const EMAIL_RE = /^[^\s@<>"]+@[^\s@<>"]+\.[^\s@<>"]+$/;
+
+/** Gmail treats dots in the name part of a gmail.com address as the same address. */
+function sameMailbox(a: string, b: string): boolean {
+  const norm = (x: string) => {
+    const [local, domain] = x.toLowerCase().split('@');
+    return domain === 'gmail.com' || domain === 'googlemail.com' ? `${local.replace(/\./g, '')}@gmail.com` : `${local}@${domain}`;
+  };
+  return norm(a) === norm(b);
+}
+
+/**
+ * Mail that a Gmail filter forwarded on keeps the original sender (the school)
+ * in From. Gmail marks it with "X-Forwarded-For: <account> <our address>" and
+ * sends it from "<account>+caf_=…@<domain>". Anyone can write an
+ * X-Forwarded-For line, so it only counts when our mail provider's own SPF
+ * check (the top Received-SPF line, added on arrival) passed for that
+ * +caf_= sender of the same account: only that Gmail account can send as it.
+ * Returns the Gmail account that forwarded it, or null.
+ */
+export function gmailAutoForwarder(headers: MailHeader[]): string | null {
+  const first = (name: string) => headers.find((h) => h.Name.toLowerCase() === name)?.Value.trim() ?? null;
+  const xff = first('x-forwarded-for');
+  const spf = first('received-spf');
+  if (!xff || !spf || !/^pass\b/i.test(spf)) return null;
+  const account = xff.split(/[\s,]+/)[0]?.replace(/^<|>$/g, '').toLowerCase() ?? '';
+  if (!EMAIL_RE.test(account)) return null;
+  const envelope = /envelope-from=(?:"([^"]+)"|<([^>]+)>|([^\s;]+))/i.exec(spf);
+  const from = (envelope?.[1] ?? envelope?.[2] ?? envelope?.[3] ?? '').toLowerCase();
+  const m = /^([^@\s]+)\+caf_=[^@\s]*@([^@\s]+)$/.exec(from);
+  if (!m) return null;
+  return sameMailbox(`${m[1]}@${m[2]}`, account) ? account : null;
 }
 
 // ---------------------------------------------------------------------------
@@ -287,6 +331,9 @@ export function userPrompt(email: ForwardedEmail, ctx: EmailContext): string {
     `Forwarder: ${ctx.myName}. Partner: ${ctx.partnerName ?? '(not joined yet)'}.`,
     `Today is ${ctx.today} (${weekday(ctx.today)}), ${ctx.nowTime}, time zone ${ctx.timezone}.`,
     '',
+    ...(email.autoForwarded
+      ? ['This email was forwarded automatically by a mail rule, so there is no note from the forwarder.']
+      : []),
     `Subject: ${email.subject}`,
     '<email>',
     email.text.slice(0, 60_000),

@@ -2,11 +2,13 @@
 import type { PGlite } from '@electric-sql/pglite';
 import { describe, expect, it } from 'vitest';
 import {
+  gmailAutoForwarder,
   gmailConfirmationCode,
   normalizeAiEvents,
   ownerHint,
   parseIcs,
   tokenFromAddress,
+  userPrompt,
   type AiAnswer,
   type EmailContext,
 } from '../supabase/functions/_shared/extract';
@@ -38,6 +40,45 @@ describe('addresses', () => {
       }),
     ).toBe('123456789');
     expect(gmailConfirmationCode({ from: 'school@x.org', subject: '', text: 'Confirmation code: 123456' })).toBeNull();
+  });
+});
+
+describe('automatic forwarding (Gmail filters)', () => {
+  const spf = (envelope: string, result = 'Pass') => ({
+    Name: 'Received-SPF',
+    Value: `${result} (sender SPF authorized) identity=mailfrom; client-ip=209.85.1.1; envelope-from="${envelope}"; receiver=in.teamhome.app`,
+  });
+  const xff = { Name: 'X-Forwarded-For', Value: 'priya@gmail.com priya-abcdefgh@in.teamhome.app' };
+  const caf = 'priya+caf_=priya-abcdefgh=in.teamhome.app@gmail.com';
+
+  it('finds the Gmail account that forwarded it', () => {
+    expect(gmailAutoForwarder([spf(caf), xff])).toBe('priya@gmail.com');
+    // Dots don't matter in a gmail.com address.
+    expect(
+      gmailAutoForwarder([spf('pri.ya+caf_=x=in.teamhome.app@gmail.com'), { ...xff, Value: 'Pri.ya@gmail.com x@y.z' }]),
+    ).toBe('pri.ya@gmail.com');
+    // Google Workspace accounts too.
+    expect(
+      gmailAutoForwarder([spf('dan+caf_=x=in.teamhome.app@acme.org'), { ...xff, Value: 'dan@acme.org x@y.z' }]),
+    ).toBe('dan@acme.org');
+  });
+
+  it('ignores a forwarding line the sender wrote themselves', () => {
+    // Not sent from that account's forwarding address.
+    expect(gmailAutoForwarder([spf('bounce@evil.example'), xff])).toBeNull();
+    // Sent from another account's forwarding address.
+    expect(gmailAutoForwarder([spf('mallory+caf_=x=in.teamhome.app@gmail.com'), xff])).toBeNull();
+    // Our provider's SPF check (the top line) didn't pass; a passing line further down was written by the sender.
+    expect(gmailAutoForwarder([spf(caf, 'Fail'), xff, spf(caf)])).toBeNull();
+    // No forwarding line, or no SPF line.
+    expect(gmailAutoForwarder([spf(caf)])).toBeNull();
+    expect(gmailAutoForwarder([xff])).toBeNull();
+  });
+
+  it('tells the AI there is no note from the forwarder', () => {
+    const email = { from: 'office@school.org', to: [], subject: 'Trip', text: 'Trip on 20 Nov', calendars: [] };
+    expect(userPrompt({ ...email, autoForwarded: true }, CTX)).toContain('forwarded automatically');
+    expect(userPrompt(email, CTX)).not.toContain('forwarded automatically');
   });
 });
 
@@ -318,6 +359,40 @@ describe('intake', () => {
       (r) => r.kind,
     );
     expect(kinds).toContain('email_no_event');
+  });
+
+  it('reads mail a Gmail filter forwarded as from the forwarder, and leaves it Not decided', async () => {
+    const w = await world(() => ({ ...TRIP_ANSWER, owner_instruction: 'partner' }));
+    const school = w.mail({
+      from: 'office@school.org',
+      // The school's own email; a "Daniel" line in it must not pick an owner.
+      text: 'Daniel\n\nFrom: Head teacher\nTrip on 20 Nov, drop off 8:30.',
+    });
+    // Without the forwarding stamp the school is an unknown sender.
+    expect(await receiveEmail(w.deps, school)).toBe('held_sender');
+    // With it, it is Priya's own mail and is read straight away.
+    expect(await receiveEmail(w.deps, { ...school, subject: 'Trip', autoForwardedBy: 'priya@example.com' })).toBe(
+      'read',
+    );
+    expect(await w.titles()).toEqual([{ title: 'Year 3 trip', owner: null, ai_created: true }]);
+    const rows = (
+      await w.db.query<{ from_email: string; status: string }>(
+        'select from_email, status from public.inbound_emails order by status desc',
+      )
+    ).rows;
+    expect(rows).toEqual([
+      { from_email: 'office@school.org', status: 'held_sender' },
+      { from_email: 'priya@example.com', status: 'done' },
+    ]);
+    expect(w.aiCalls).toHaveLength(1);
+  });
+
+  it("asks about the forwarding Gmail account, not the school, when it isn't the sign-in address", async () => {
+    const w = await world(() => TRIP_ANSWER);
+    const res = await receiveEmail(w.deps, w.mail({ from: 'office@school.org', autoForwardedBy: 'priya@gmail.com' }));
+    expect(res).toBe('held_sender');
+    const held = (await w.db.query<{ from_email: string }>('select from_email from public.inbound_emails')).rows;
+    expect(held).toEqual([{ from_email: 'priya@gmail.com' }]);
   });
 
   it('stores the Gmail code for the setup screen', async () => {
