@@ -332,4 +332,48 @@ describe('privacy', () => {
     ).rows[0];
     expect(left.n).toBe(0);
   });
+
+  it('drops the sender and subject of forwarded email after 30 days', async () => {
+    const { db, s } = await setup();
+    await record(db, s.member_id, 'stranger@x.com', 'held_sender');
+    const inbound = await record(db, s.member_id, 'priya@example.com', 'received');
+    await createFrom(db, inbound, []); // nothing found: an email_no_event notice with the subject
+    await db.query(
+      `insert into public.delivery_log (recipient_id, channel, kind, title, sent_at)
+       values ($1, 'push', 'email_no_event', 'No event found in: School trip', '2026-11-10T09:00:00Z'),
+              ($1, 'push', 'email_sender_check', 'Is this your email address?', '2026-11-10T09:00:00Z')`,
+      [s.member_id],
+    );
+    const reasons = async () =>
+      (
+        await db.query<{ kind: string; reason: string | null }>(
+          `select kind, reason from public.notification_outbox where kind like 'email_%' order by kind`,
+        )
+      ).rows;
+    expect(await reasons()).toEqual([
+      { kind: 'email_no_event', reason: 'School trip' },
+      { kind: 'email_sender_check', reason: 'stranger@x.com' },
+    ]);
+
+    // Day 29: still there, so the app can show what happened.
+    await db.query(`select set_config('th.now', '2026-12-09T09:00:00Z', false)`);
+    await rpc(db, 'select public.purge_email_data() as j', []);
+    expect((await db.query('select * from public.inbound_emails')).rows).toHaveLength(2);
+
+    // Day 31: gone.
+    await db.query(`select set_config('th.now', '2026-12-11T09:00:00Z', false)`);
+    await rpc(db, 'select public.purge_email_data() as j', []);
+    expect((await db.query('select * from public.inbound_emails')).rows).toHaveLength(0);
+    expect(await reasons()).toEqual([
+      { kind: 'email_no_event', reason: null },
+      { kind: 'email_sender_check', reason: null },
+    ]);
+    const titles = (await db.query<{ title: string }>('select title from public.delivery_log order by kind')).rows;
+    expect(titles.map((t) => t.title)).toEqual(['No event found in your email', 'Is this your email address?']);
+    // The app's "recent" list is empty now; confirmed senders (a setting) are untouched.
+    await signIn(db, USERS.priya);
+    const fwd = await rpc<{ recent: unknown[]; pending_senders: unknown[] }>(db, 'select public.my_forwarding() as j', []);
+    expect(fwd.recent).toEqual([]);
+    expect(fwd.pending_senders).toEqual([]);
+  });
 });
