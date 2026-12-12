@@ -5,7 +5,7 @@ import { DemoBackend } from '../data/demoBackend';
 import { SupabaseBackend } from '../data/supabaseBackend';
 import { CalendarCard } from '../calendar/CalendarCard';
 import { ForwardCard } from '../forwarding/ForwardCard';
-import { shareMessage } from '../invite/link';
+import { formatInviteCode, shareMessage } from '../invite/link';
 import { EMAIL_SWITCH_MESSAGE, requestPushPrimer } from '../notify/NotifyHost';
 import { forgetThisDevice, turnOnPush } from '../notify/push';
 import { useApp } from '../state/AppState';
@@ -58,7 +58,7 @@ export function YouScreen() {
           </Text>
           {invite ? (
             <Text style={st.code} accessibilityLabel={`Invite code ${invite.split('').join(' ')}`}>
-              {invite.slice(0, 3)} {invite.slice(3)}
+              {formatInviteCode(invite)}
             </Text>
           ) : null}
           <View style={{ flexDirection: 'row', gap: 8 }}>

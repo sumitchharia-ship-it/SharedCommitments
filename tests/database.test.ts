@@ -29,7 +29,7 @@ async function code(p: Promise<unknown>) {
 describe('joining a space (FR9)', () => {
   it('assignments made before the partner joins are waiting for them', async () => {
     const { db, s } = await setup();
-    expect(s.invite_code).toMatch(/^[A-Z2-9]{6}$/);
+    expect(s.invite_code).toMatch(/^[A-HJ-NP-Z2-9]{8}$/);
     await rpc(db, `select row_to_json(x) as j from public.create_commitment($1,'Dentist','2026-11-14',null,null,null,null,'partner') x`, [
       s.space_id,
     ]);
@@ -53,16 +53,68 @@ describe('joining a space (FR9)', () => {
 
   it('codes are single use, expire after 7 days and can be replaced', async () => {
     const { db, s } = await setup();
+    // A code that doesn't work is answered (not raised), so the miss can be counted.
+    const join = (c: string) => rpc<{ error?: string }>(db, 'select public.join_space($1) as j', [c]);
     await signIn(db, USERS.outsider);
-    expect(await code(rpc(db, 'select public.join_space($1) as j', ['ZZZZZZ']))).toBe('invite_invalid');
+    expect(await join('ZZZZZZZZ')).toEqual({ error: 'invite_invalid' });
 
     await signIn(db, USERS.priya);
     const fresh = await rpc<string>(db, 'select public.create_invite($1) as j', [s.space_id]);
     await signIn(db, USERS.daniel);
-    expect(await code(rpc(db, 'select public.join_space($1) as j', [s.invite_code]))).toBe('invite_invalid');
+    expect(await join(s.invite_code)).toEqual({ error: 'invite_invalid' });
 
     await db.query(`select set_config('th.now', '2026-11-18T09:00:00Z', false)`);
-    expect(await code(rpc(db, 'select public.join_space($1) as j', [fresh]))).toBe('invite_invalid');
+    expect(await join(fresh)).toEqual({ error: 'invite_invalid' });
+  });
+
+  it('codes are 8 characters, unpredictable, and can be typed with spaces or dashes', async () => {
+    const { db, s } = await setup();
+    await signIn(db, USERS.priya);
+    const codes = new Set<string>();
+    for (let i = 0; i < 40; i++) codes.add(await rpc<string>(db, 'select public.create_invite($1) as j', [s.space_id]));
+    expect(codes.size).toBe(40);
+    for (const c of codes) expect(c).toMatch(/^[A-HJ-NP-Z2-9]{8}$/);
+    const last = [...codes].pop()!;
+    await signIn(db, USERS.daniel);
+    const typed = `${last.slice(0, 4).toLowerCase()}-${last.slice(4)} `;
+    expect((await rpc<{ member_id: string }>(db, 'select public.join_space($1) as j', [typed])).member_id).toBe(
+      s.partner_id,
+    );
+  });
+
+  it('codes made before the change still work until they expire', async () => {
+    const { db, s } = await setup();
+    await db.query(`update public.invites set code = 'K7Q2MF' where code = $1`, [s.invite_code]);
+    await signIn(db, USERS.daniel);
+    expect((await rpc<{ member_id: string }>(db, 'select public.join_space($1) as j', ['K7Q2MF'])).member_id).toBe(
+      s.partner_id,
+    );
+  });
+
+  it('stops someone guessing: 10 wrong codes an hour per account, 20 per 10 minutes per address', async () => {
+    const { db, s } = await setup();
+    const join = (c: string) => rpc<{ error?: string }>(db, 'select public.join_space($1) as j', [c]);
+    await signIn(db, USERS.outsider);
+    for (let i = 0; i < 10; i++) expect(await join(`ZZZZZZ${String.fromCharCode(65 + i)}A`)).toEqual({ error: 'invite_invalid' });
+    // Even the right code is refused now.
+    expect(await code(join(s.invite_code))).toBe('too_many_tries');
+    // An hour later it works again.
+    await db.query(`select set_config('th.now', '2026-11-10T10:01:00Z', false)`);
+    await signIn(db, USERS.daniel);
+    expect((await join(s.invite_code)) as unknown).toMatchObject({ member_id: s.partner_id });
+
+    // Many accounts from one address.
+    const { db: db2, s: s2 } = await setup();
+    await db2.query(`select set_config('request.headers', '{"x-forwarded-for": "203.0.113.9, 10.0.0.1"}', false)`);
+    const join2 = (c: string) => rpc<{ error?: string }>(db2, 'select public.join_space($1) as j', [c]);
+    for (let i = 0; i < 20; i++) {
+      await db2.query('insert into th_private.invite_misses (key, at) values ($1, $2)', [
+        `ip:203.0.113.9`,
+        '2026-11-10T08:59:00Z',
+      ]);
+    }
+    await signIn(db2, USERS.daniel);
+    expect(await code(join2(s2.invite_code))).toBe('too_many_tries');
   });
 
   it('a space holds two people and a person is in one space', async () => {

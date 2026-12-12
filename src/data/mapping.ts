@@ -119,6 +119,7 @@ const CODES: ErrorCode[] = [
   'invite_invalid',
   'space_full',
   'in_other_space',
+  'too_many_tries',
   'needs_check',
 ];
 
