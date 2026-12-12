@@ -264,8 +264,10 @@ Setup:
 2. `supabase functions deploy delete-account` (keeps the normal sign-in check, so no `--no-verify-jwt`).
 3. For Apple revocation (once Sign in with Apple is live): Apple Developer > Certificates, IDs & Profiles > Keys > +,
    tick **Sign in with Apple**, Configure > App ID `app.teamhome`, Register, then **Download** the `.p8` file (Apple
-   lets you download it only once). Then:
-   `supabase secrets set APPLE_TEAM_ID=<team id> APPLE_KEY_ID=<key id> APPLE_PRIVATE_KEY="$(cat AuthKey_<key id>.p8)"`.
+   lets you download it only once). Then add three secrets in the Supabase dashboard, Edge Functions > Secrets (see
+   [Keeping secrets out of sight](#keeping-secrets-out-of-sight)): `APPLE_TEAM_ID` (your Team ID, shown under
+   Membership), `APPLE_KEY_ID` (the key's ID), and `APPLE_PRIVATE_KEY` (open the `.p8` file in TextEdit, copy
+   everything in it, and paste it into Value).
    Without these the account is still deleted; only the Apple revocation is skipped (logged in the function's logs).
 
 ## Not in this first cut
