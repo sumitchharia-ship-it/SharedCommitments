@@ -37,9 +37,9 @@
     <tr><td><strong>Account:</strong> your email address, the first name you choose, and how you sign in (Apple, Google or an email code).</td><td>To sign you in and show your partner who's handling what.</td></tr>
     <tr><td><strong>Your shared space:</strong> the items you and your partner add (title, day, time, place, note), who owns each one, and a history of changes (assigned, Got it, Can't do it, handoffs, edits).</td><td>This is the app. Both of you see the same list and its history.</td></tr>
     <tr><td><strong>Invites:</strong> a short invite code and when it was used.</td><td>To let your partner join your space.</td></tr>
-    <tr><td><strong>Notifications:</strong> your phone's push notification token, your notification settings and time zone, and a log of which notices were sent and whether they failed.</td><td>To send you notices about your items and to fix delivery problems.</td></tr>
-    <tr><td><strong>Forwarded emails:</strong> emails you send to your private TeamHome address, and the sender addresses you confirm as yours.</td><td>To create items from them. See section 3.</td></tr>
-    <tr><td><strong>Calendar (only if you connect it):</strong> for Google Calendar, an encrypted access token and the ID of the TeamHome calendar. For an iPhone calendar, the start and end times of your busy periods for the next 60 days, with no titles or details.</td><td>To keep your TeamHome calendar up to date and warn about clashes. See section 4.</td></tr>
+    <tr><td><strong>Notifications:</strong> your phone's push notification token, your notification settings and time zone, and a log of which notices were sent and whether they failed.</td><td>To send you notices about your items and to fix delivery problems. The log keeps the text of each notice, which can include an item's title.</td></tr>
+    <tr><td><strong>Forwarded emails:</strong> emails you send to your private TeamHome address, the sender addresses you confirm as yours, and for each email handled, its sender address and subject line.</td><td>To create items from them. See section 3.</td></tr>
+    <tr><td><strong>Calendar (only if you connect it):</strong> for Google Calendar, an encrypted token and the ID of the TeamHome calendar. For an iPhone calendar, the start and end times of your busy periods for the next 60 days, with no titles or details.</td><td>To keep your TeamHome calendar up to date and warn about clashes. See section 4.</td></tr>
     <tr><td><strong>Usage data:</strong> when the app is opened, which screens are shown and for how many seconds, and which buttons are used (for example Got it, the List / Week switch, invite shared). Stored with your account ID, never with the text of your items, names, places or email addresses.</td><td>To understand whether TeamHome is helping couples and improve it. You can turn this off (section 5).</td></tr>
   </table>
   <p>We do not collect your contacts, location, photos or the content of your other calendar events.</p>
@@ -54,18 +54,19 @@
     <tr><td>Expo</td><td>Delivers push notifications to phones (with Apple and Google's push services)</td><td>Your push token and the text of each notice</td></tr>
     <tr><td>Resend</td><td>Sends notice emails</td><td>Your email address and the text of each notice</td></tr>
     <tr><td>Postmark</td><td>Receives emails you forward to your TeamHome address</td><td>The forwarded emails</td></tr>
-    <tr><td>Anthropic</td><td>AI (Claude) that reads forwarded emails to fill in items</td><td>The forwarded email's text (and any text or calendar attachments), and the first names in your space. Under Anthropic's commercial terms it does not train its models on this content.</td></tr>
+    <tr><td>Anthropic</td><td>AI (Claude) that reads forwarded emails to fill in items</td><td>The forwarded email's subject and body text (never attachments), the first names in your space, your time zone and today's date. Under Anthropic's commercial terms it does not train its models on this content. Anthropic keeps this content for a limited time under its own data retention terms.</td></tr>
   </table>
   <p>We never sell or rent your data, never share it with advertisers or data brokers, and never use it for advertising. We may disclose data if the law requires it.</p>
-  <p>These providers may process data outside your country.</p>
+  <p>These providers may process data outside your country. Each provider keeps its own copies (for example Postmark's history of received emails and Resend's log of sent emails) for as long as its own retention terms allow, which can be longer than the times in section 6.</p>
 
   <h2>3. Emails you forward to TeamHome</h2>
   <ul>
     <li>Only emails sent to your own private TeamHome address are read. TeamHome never opens your mailbox.</li>
-    <li>Calendar invitations are read directly. Other emails are sent to Anthropic's AI to find the what, when and where. The item is saved and labelled "Added by AI from email" until either of you edits it.</li>
-    <li>The email is deleted once it has been read, and after 7 days at most. If the AI was unsure of a detail, the one sentence it came from is kept so you can check it, for 7 days at most.</li>
+    <li>Calendar invitations attached to an email are read by TeamHome's own server and never sent to the AI. Other emails are sent to Anthropic's AI to find the what, when and where. The item is saved and labelled "Added by AI from email" until either of you edits it.</li>
+    <li>TeamHome deletes the email from its database once it has been read, and after 7 days at most. If the AI was unsure of a detail, the one sentence it came from is kept so you can check it, for 7 days at most. The email service we use to receive mail (Postmark) keeps its own copy under its retention terms (section 2).</li>
+    <li>For each email handled, TeamHome keeps the sender address, subject line and result (for example "added 2 items" or "nothing found") so you can see what happened in the app. These are kept until you delete your account.</li>
     <li>Email from an address TeamHome doesn't recognise as yours is held until you confirm it in the app, and deleted after 7 days if you don't.</li>
-    <li>Emails that fail standard anti-forgery checks are turned away.</li>
+    <li>TeamHome checks emails for signs of forgery and turns away some that fail those checks.</li>
   </ul>
 
   <h2 id="google">4. Google Calendar and other calendars</h2>
@@ -74,8 +75,8 @@
     <li><strong><code>calendar.app.created</code></strong>: to create one calendar called "TeamHome" and add, update and remove your shared items in it. TeamHome cannot see, change or delete any other calendar.</li>
     <li><strong><code>calendar.freebusy</code></strong>: to check whether you're busy at a given time. Google returns start and end times only, never event titles, attendees or details. We check at the moment something is assigned to you, you tap Got it, you take an item, you accept a handoff, or the time of your item changes. The answer is used for that check and not stored.</li>
   </ul>
-  <p>Your partner sees only the result of a check (for example "Priya is busy then"), never your events.</p>
-  <p>Your Google access token is encrypted before it is stored. Disconnecting (You &gt; Your calendar) or deleting your account removes the TeamHome calendar and revokes our access. You can also remove access at any time at <a href="https://myaccount.google.com/permissions">myaccount.google.com/permissions</a>.</p>
+  <p>When a check finds you're busy, your partner sees the start and end time of that busy period (for example "Priya is busy 9:00–10:30"), but never the event's title, attendees or details. Your partner's app can run these checks for times it chooses. This works the same way for an iPhone calendar.</p>
+  <p>Your Google token is encrypted before it is stored. Disconnecting (You &gt; Your calendar) or deleting your account removes the TeamHome calendar and revokes our access. You can also remove access at any time at <a href="https://myaccount.google.com/permissions">myaccount.google.com/permissions</a>.</p>
   <div class="card">
     <p><strong>Google API Services User Data Policy.</strong> TeamHome's use and transfer to any other app of information received from Google APIs will adhere to the <a href="https://developers.google.com/terms/api-services-user-data-policy">Google API Services User Data Policy</a>, including the Limited Use requirements.</p>
     <p>In particular, data we receive from Google Calendar:</p>
@@ -99,6 +100,7 @@
     <li><strong>Forwarded emails:</strong> deleted once read, and after 7 days at most (section 3).</li>
     <li><strong>Invite codes</strong> stop working after 7 days.</li>
     <li><strong>Everything else about you</strong> is kept until you delete your account.</li>
+    <li><strong>Copies held by providers</strong> (section 2) follow each provider's own retention terms.</li>
   </ul>
 
   <h2 id="delete">7. Deleting your account</h2>
@@ -108,6 +110,7 @@
     <li><strong>If your partner never joined,</strong> your whole space is deleted.</li>
     <li><strong>If your partner is still using TeamHome,</strong> the shared list stays with them, because it is their record too. Upcoming items you were handling become "Not decided" so they can pick them up. Items you added, and past and done items, stay in the shared history with your first name. Your partner is told you've left, by notification and email.</li>
     <li>We keep one anonymous record that an account was deleted, with no name, email or content, so we can count deletions.</li>
+    <li>Copies held by our providers (section 2), such as Postmark's history of received emails and Resend's log of sent emails, are deleted on their own schedules.</li>
   </ul>
   <p>If you can't use the app, email <a href="mailto:CONTACT_EMAIL">CONTACT_EMAIL</a> from your sign-in address and we'll delete your account for you.</p>
 
