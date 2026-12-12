@@ -19,6 +19,14 @@ Priya and Daniel. Use **You → Demo mode** to switch between the two phones and
 play both sides: assign something, tap Got it, say Can't do it, ask for a
 handoff and accept it.
 
+## Website (homepage, privacy policy, terms)
+
+`docs/` holds a plain HTML site: `index.html` (homepage), `privacy.html` and `terms.html`. GitHub Pages serves it
+for free at `https://sumitchharia-ship-it.github.io/SharedCommitments/` (repo Settings > Pages > Deploy from a branch >
+`main`, folder `/docs`). These are the links on the Google OAuth consent screen. Keep `privacy.html` in step with what
+the code collects and shares: a change to data, providers or Google scopes needs a change there too. The legal text is
+a draft, not legal advice.
+
 ## Connect a real Supabase project
 
 1. Create a project at supabase.com.
@@ -235,14 +243,6 @@ Leave your own test spaces out: `insert into analytics.excluded_spaces (space_id
 Not covered by tracking: the week 0/4/8 surveys (H2, self-reported drops, satisfaction) run outside the app, and the
 sign-in funnel before an account exists (summary shows people who signed in but never made or joined a space). The PRD
 has no A/B split in the MVP: AI email forwarding is on for everyone.
-
-## Website (homepage, privacy policy, terms)
-
-`docs/` holds a plain HTML site: `index.html` (homepage), `privacy.html` and `terms.html`. GitHub Pages serves it
-for free at `https://sumitchharia-ship-it.github.io/SharedCommitments/` (repo Settings > Pages > Deploy from a branch >
-`main`, folder `/docs`). These are the links on the Google OAuth consent screen. Keep `privacy.html` in step with what
-the code collects and shares: a change to data, providers or Google scopes needs a change there too. The legal text is
-a draft, not legal advice.
 
 ## Not in this first cut
 
