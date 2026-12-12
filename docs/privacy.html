@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Privacy policy · TeamHome</title>
+<link rel="icon" href="icon.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <img src="icon.png" alt="">
+  <a class="brand" href="./">TeamHome</a>
+  <nav><a href="privacy.html">Privacy</a><a href="terms.html">Terms</a></nav>
+</header>
+<main>
+  <h1>Privacy policy</h1>
+  <p class="note">Last updated: 12 December 2026</p>
+
+  <p>TeamHome is a shared list for couples. This policy explains what TeamHome collects, why, who else handles it, how long it is kept, and how to delete it. "We" means the TeamHome team. Questions: <a href="mailto:CONTACT_EMAIL">CONTACT_EMAIL</a>.</p>
+
+  <div class="card">
+    <strong>The short version</strong>
+    <ul>
+      <li>Your shared list is seen only by you and your partner.</li>
+      <li>We never sell your data and never show ads.</li>
+      <li>From Google Calendar we only see when you're busy, never what your events are, and we only write to a calendar TeamHome made.</li>
+      <li>Emails you forward to TeamHome are read by an AI to fill in the item, then deleted.</li>
+      <li>Usage data is counts and screen names, never what you wrote. You can turn it off.</li>
+      <li>You can delete your account in the app at any time.</li>
+    </ul>
+  </div>
+
+  <h2>1. What we collect</h2>
+  <table>
+    <tr><th>What</th><th>Why</th></tr>
+    <tr><td><strong>Account:</strong> your email address, the first name you choose, and how you sign in (Apple, Google or an email code).</td><td>To sign you in and show your partner who's handling what.</td></tr>
+    <tr><td><strong>Your shared space:</strong> the items you and your partner add (title, day, time, place, note), who owns each one, and a history of changes (assigned, Got it, Can't do it, handoffs, edits).</td><td>This is the app. Both of you see the same list and its history.</td></tr>
+    <tr><td><strong>Invites:</strong> a short invite code and when it was used.</td><td>To let your partner join your space.</td></tr>
+    <tr><td><strong>Notifications:</strong> your phone's push notification token, your notification settings and time zone, and a log of which notices were sent and whether they failed.</td><td>To send you notices about your items and to fix delivery problems.</td></tr>
+    <tr><td><strong>Forwarded emails:</strong> emails you send to your private TeamHome address, and the sender addresses you confirm as yours.</td><td>To create items from them. See section 3.</td></tr>
+    <tr><td><strong>Calendar (only if you connect it):</strong> for Google Calendar, an encrypted access token and the ID of the TeamHome calendar. For an iPhone calendar, the start and end times of your busy periods for the next 60 days, with no titles or details.</td><td>To keep your TeamHome calendar up to date and warn about clashes. See section 4.</td></tr>
+    <tr><td><strong>Usage data:</strong> when the app is opened, which screens are shown and for how many seconds, and which buttons are used (for example Got it, the List / Week switch, invite shared). Stored with your account ID, never with the text of your items, names, places or email addresses.</td><td>To understand whether TeamHome is helping couples and improve it. You can turn this off (section 5).</td></tr>
+  </table>
+  <p>We do not collect your contacts, location, photos or the content of your other calendar events.</p>
+
+  <h2>2. Who else handles your data</h2>
+  <p>We use these service providers to run TeamHome. Each one handles your data only to provide its service to us.</p>
+  <table>
+    <tr><th>Provider</th><th>What they do</th><th>What they receive</th></tr>
+    <tr><td>Supabase</td><td>Hosts our database, sign-in and server code</td><td>All the data in section 1</td></tr>
+    <tr><td>Google</td><td>Sign in with Google; Google Calendar (if you connect it)</td><td>Sign-in request; your TeamHome calendar items and the times we check for busy periods</td></tr>
+    <tr><td>Apple</td><td>Sign in with Apple; push notifications on iPhone</td><td>Sign-in request; the text of notices sent to your iPhone</td></tr>
+    <tr><td>Expo</td><td>Delivers push notifications to phones (with Apple and Google's push services)</td><td>Your push token and the text of each notice</td></tr>
+    <tr><td>Resend</td><td>Sends notice emails</td><td>Your email address and the text of each notice</td></tr>
+    <tr><td>Postmark</td><td>Receives emails you forward to your TeamHome address</td><td>The forwarded emails</td></tr>
+    <tr><td>Anthropic</td><td>AI (Claude) that reads forwarded emails to fill in items</td><td>The forwarded email's text (and any text or calendar attachments), and the first names in your space. Under Anthropic's commercial terms it does not train its models on this content.</td></tr>
+  </table>
+  <p>We never sell or rent your data, never share it with advertisers or data brokers, and never use it for advertising. We may disclose data if the law requires it.</p>
+  <p>These providers may process data outside your country.</p>
+
+  <h2>3. Emails you forward to TeamHome</h2>
+  <ul>
+    <li>Only emails sent to your own private TeamHome address are read. TeamHome never opens your mailbox.</li>
+    <li>Calendar invitations are read directly. Other emails are sent to Anthropic's AI to find the what, when and where. The item is saved and labelled "Added by AI from email" until either of you edits it.</li>
+    <li>The email is deleted once it has been read, and after 7 days at most. If the AI was unsure of a detail, the one sentence it came from is kept so you can check it, for 7 days at most.</li>
+    <li>Email from an address TeamHome doesn't recognise as yours is held until you confirm it in the app, and deleted after 7 days if you don't.</li>
+    <li>Emails that fail standard anti-forgery checks are turned away.</li>
+  </ul>
+
+  <h2 id="google">4. Google Calendar and other calendars</h2>
+  <p>Connecting a calendar is optional. If you connect Google Calendar, TeamHome asks Google for two permissions only:</p>
+  <ul>
+    <li><strong><code>calendar.app.created</code></strong>: to create one calendar called "TeamHome" and add, update and remove your shared items in it. TeamHome cannot see, change or delete any other calendar.</li>
+    <li><strong><code>calendar.freebusy</code></strong>: to check whether you're busy at a given time. Google returns start and end times only, never event titles, attendees or details. We check at the moment something is assigned to you, you tap Got it, you take an item, you accept a handoff, or the time of your item changes. The answer is used for that check and not stored.</li>
+  </ul>
+  <p>Your partner sees only the result of a check (for example "Priya is busy then"), never your events.</p>
+  <p>Your Google access token is encrypted before it is stored. Disconnecting (You &gt; Your calendar) or deleting your account removes the TeamHome calendar and revokes our access. You can also remove access at any time at <a href="https://myaccount.google.com/permissions">myaccount.google.com/permissions</a>.</p>
+  <div class="card">
+    <p><strong>Google API Services User Data Policy.</strong> TeamHome's use and transfer to any other app of information received from Google APIs will adhere to the <a href="https://developers.google.com/terms/api-services-user-data-policy">Google API Services User Data Policy</a>, including the Limited Use requirements.</p>
+    <p>In particular, data we receive from Google Calendar:</p>
+    <ul>
+      <li>is used only to provide and improve TeamHome's calendar features that you can see in the app (your TeamHome calendar and clash warnings);</li>
+      <li>is not transferred to anyone else, except as needed to provide those features, to comply with the law, or as part of a merger or sale with your consent;</li>
+      <li>is not used for advertising, is not sold, and is not used to decide creditworthiness or for lending;</li>
+      <li>is not read by any person, unless you ask us to and agree, it is needed for security or to investigate abuse, or the law requires it;</li>
+      <li>is not sent to any AI service and is not used to develop, improve or train AI or machine learning models.</li>
+    </ul>
+  </div>
+  <p><strong>iPhone calendar.</strong> If you connect your iPhone calendar instead, the TeamHome calendar is written on your phone. So that your partner's clash checks work, your phone sends us the start and end times of your busy periods for the next 60 days, with nothing else, each time you open TeamHome and when iOS refreshes it in the background. Each upload replaces the last. Disconnecting deletes them.</p>
+
+  <h2>5. Usage data and how to turn it off</h2>
+  <p>Usage data (section 1) is on by default. To turn it off, go to You &gt; Privacy &gt; Share usage data. When it's off, your phone stops sending usage data and our server drops any it receives from you. Our server still keeps the history of changes to your items, because both of you see it in the app.</p>
+  <p>Usage data is designed so the text of items, names, places and email addresses can't be stored in it.</p>
+
+  <h2>6. How long we keep data</h2>
+  <ul>
+    <li><strong>Your shared space</strong> is kept while you use TeamHome. Items you delete can be restored for 7 days; after that they can't be restored, and their record stays in your space's history until the space is deleted.</li>
+    <li><strong>Forwarded emails:</strong> deleted once read, and after 7 days at most (section 3).</li>
+    <li><strong>Invite codes</strong> stop working after 7 days.</li>
+    <li><strong>Everything else about you</strong> is kept until you delete your account.</li>
+  </ul>
+
+  <h2 id="delete">7. Deleting your account</h2>
+  <p>Go to You &gt; Delete account in the app. When you delete your account:</p>
+  <ul>
+    <li><strong>We delete</strong> your sign-in, notification settings and phones, notification log, forwarding address, confirmed sender addresses, forwarded emails, calendar connection and busy times, and your usage data. We revoke our Google Calendar access and remove the TeamHome calendar. If you used Sign in with Apple, we revoke TeamHome's access with Apple.</li>
+    <li><strong>If your partner never joined,</strong> your whole space is deleted.</li>
+    <li><strong>If your partner is still using TeamHome,</strong> the shared list stays with them, because it is their record too. Upcoming items you were handling become "Not decided" so they can pick them up. Items you added, and past and done items, stay in the shared history with your first name. Your partner is told you've left, by notification and email.</li>
+    <li>We keep one anonymous record that an account was deleted, with no name, email or content, so we can count deletions.</li>
+  </ul>
+  <p>If you can't use the app, email <a href="mailto:CONTACT_EMAIL">CONTACT_EMAIL</a> from your sign-in address and we'll delete your account for you.</p>
+
+  <h2>8. Your rights</h2>
+  <p>You can ask us for a copy of your data, to correct it, or to delete it, by emailing <a href="mailto:CONTACT_EMAIL">CONTACT_EMAIL</a>. Depending on where you live, you may have further rights under local law (for example the GDPR in the UK and EU, or state laws in the US), including the right to complain to your data protection authority. We will answer within 30 days.</p>
+
+  <h2>9. Security</h2>
+  <p>Data is sent over encrypted connections. Each space can be read only by its two members; the app cannot change ownership of an item except through checked server rules. Calendar tokens are encrypted when stored. No system is perfectly secure, and we will tell affected users promptly if a breach puts their data at risk.</p>
+
+  <h2>10. Children</h2>
+  <p>TeamHome is meant for adults managing a household. It is not directed to children under 16, and we do not knowingly collect their data. If you think a child has given us data, email us and we'll delete it.</p>
+
+  <h2>11. Changes to this policy</h2>
+  <p>If we make a meaningful change, we will update the date at the top and tell you in the app before it takes effect.</p>
+
+  <h2>12. Contact</h2>
+  <p>Email <a href="mailto:CONTACT_EMAIL">CONTACT_EMAIL</a>.</p>
+</main>
+<footer>
+  <a href="./">Home</a><a href="terms.html">Terms of service</a>
+</footer>
+</body>
+</html>
