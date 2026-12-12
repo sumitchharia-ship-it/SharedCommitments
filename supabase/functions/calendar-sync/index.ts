@@ -2,16 +2,17 @@
 // connected Google "TeamHome" calendar (FR13). Scheduled every minute.
 // iPhone calendars are written by the app on the phone instead.
 //
-// Secrets: as calendar-google, plus CRON_SECRET (same as deliver-notifications).
+// Secrets: as calendar-google. The scheduler's password is in Supabase Vault (20261214000000_secrets_in_vault.sql).
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { runGoogleSync } from '../_shared/google.ts';
+import { bearerToken, passwordOk } from '../_shared/secrets.ts';
 
 const url = Deno.env.get('SUPABASE_URL')!;
 const service = createClient(url, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false } });
 
 Deno.serve(async (req) => {
-  const secret = Deno.env.get('CRON_SECRET');
-  if (!secret || req.headers.get('authorization') !== `Bearer ${secret}`)
+  const check = async (fn: string, args: Record<string, unknown>) => (await service.rpc(fn, args)).data;
+  if (!(await passwordOk(check, 'cron_secret_ok', bearerToken(req))))
     return new Response('unauthorized', { status: 401 });
   try {
     const summary = await runGoogleSync({

@@ -8,8 +8,9 @@
 //
 // Secrets:
 //   SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY  (provided by Supabase)
-//   INBOUND_SECRET     password in the webhook URL (https://teamhome:<secret>@…/inbound-email)
-//   CRON_SECRET        same as deliver-notifications, for the sweep
+//   The webhook password (https://teamhome:<password>@…/inbound-email) and the
+//   scheduler's password for the sweep are in Supabase Vault, see
+//   20261214000000_secrets_in_vault.sql.
 //   ANTHROPIC_API_KEY  Claude API key (use an organization with zero data retention)
 //   AI_MODEL           optional, default claude-opus-5-5
 import Anthropic from 'npm:@anthropic-ai/sdk';
@@ -23,6 +24,7 @@ import {
   type ForwardedEmail,
 } from '../_shared/extract.ts';
 import { readWaiting, receiveEmail, type InboundDeps, type ReceivedEmail } from '../_shared/inbound.ts';
+import { basicPassword, bearerToken, passwordOk } from '../_shared/secrets.ts';
 
 declare const EdgeRuntime: { waitUntil(p: Promise<unknown>): void } | undefined;
 
@@ -129,23 +131,10 @@ function fromPostmark(body: PostmarkInbound, rawSize: number): ReceivedEmail {
 
 // ---------------------------------------------------------------------------
 
-function basicAuthOk(req: Request): boolean {
-  const secret = Deno.env.get('INBOUND_SECRET');
-  if (!secret) return false;
-  const h = req.headers.get('authorization') ?? '';
-  if (!h.startsWith('Basic ')) return false;
-  try {
-    return atob(h.slice(6)).split(':').slice(1).join(':') === secret;
-  } catch {
-    return false;
-  }
-}
-
 Deno.serve(async (req) => {
   const url = new URL(req.url);
   if (url.searchParams.get('sweep')) {
-    const secret = Deno.env.get('CRON_SECRET');
-    if (!secret || req.headers.get('authorization') !== `Bearer ${secret}`)
+    if (!(await passwordOk(deps.rpc, 'cron_secret_ok', bearerToken(req))))
       return new Response('unauthorized', { status: 401 });
     try {
       return Response.json({ read: await readWaiting(deps) });
@@ -153,7 +142,8 @@ Deno.serve(async (req) => {
       return Response.json({ error: (e as Error).message }, { status: 500 });
     }
   }
-  if (!basicAuthOk(req)) return new Response('unauthorized', { status: 401 });
+  if (!(await passwordOk(deps.rpc, 'inbound_secret_ok', basicPassword(req))))
+    return new Response('unauthorized', { status: 401 });
   const raw = await req.text();
   try {
     const result = await receiveEmail(deps, fromPostmark(JSON.parse(raw) as PostmarkInbound, raw.length));
