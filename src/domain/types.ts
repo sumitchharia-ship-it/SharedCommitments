@@ -30,6 +30,8 @@ export interface Member {
   displayName: string;
   /** null until the invited partner signs in and joins. */
   joinedAt: string | null;
+  /** Set when this person deleted their account; their slot is empty again until someone joins. */
+  leftAt?: string | null;
 }
 
 export interface Commitment {
@@ -164,7 +166,8 @@ export type EventKind =
   | 'restored'
   | 'done'
   | 'undone'
-  | 'ai_checked';
+  | 'ai_checked'
+  | 'account_deleted';
 
 export interface CommitmentEvent {
   id: string;
@@ -187,6 +190,7 @@ export type NotificationKind =
   | 'edited'
   | 'deleted'
   | 'partner_joined'
+  | 'partner_left'
   | 'email_added'
   | 'email_no_event'
   | 'email_sender_check'

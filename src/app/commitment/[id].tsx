@@ -328,6 +328,7 @@ function describe(kind: EventKind, who: string, other: string): string {
     done: `${who} marked it done`,
     undone: `${who} marked it not done`,
     ai_checked: `${who} checked what the AI wasn't sure of`,
+    account_deleted: `${who} deleted their account`,
   };
   return map[kind] ?? kind;
 }

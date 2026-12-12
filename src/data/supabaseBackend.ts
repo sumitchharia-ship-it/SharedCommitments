@@ -85,7 +85,13 @@ export class SupabaseBackend implements Backend {
         firstGotItAt: space.data.first_got_it_at,
       },
       members: (members.data ?? []).map(
-        (m): Member => ({ id: m.id, spaceId: m.space_id, displayName: m.display_name, joinedAt: m.joined_at }),
+        (m): Member => ({
+          id: m.id,
+          spaceId: m.space_id,
+          displayName: m.display_name,
+          joinedAt: m.joined_at,
+          leftAt: m.left_at ?? null,
+        }),
       ),
       me: meRow.data.id,
       commitments: (commitments.data as CommitmentRow[]).map(rowToCommitment),
@@ -390,5 +396,42 @@ export class SupabaseBackend implements Backend {
   }
   async signOut() {
     await this.client.auth.signOut();
+  }
+
+  /** Signed in with Apple? Then deleting asks Apple once more, so TeamHome can revoke that sign-in. */
+  async usesAppleSignIn(): Promise<boolean> {
+    const { data } = await this.client.auth.getUser();
+    const u = data.user;
+    if (!u) return false;
+    const providers = (u.app_metadata?.providers as string[] | undefined) ?? [];
+    return providers.includes('apple') || (u.identities ?? []).some((i) => i.provider === 'apple');
+  }
+
+  /**
+   * You > Delete account. Deletes the account and everything personal, tells
+   * the partner, and signs out on this phone. Throws 'cancelled' when the
+   * person closes the Apple sheet, 'offline' when the server can't be reached.
+   */
+  async deleteAccount(): Promise<{ spaceDeleted: boolean; itemsReleased: number }> {
+    let appleAuthorizationCode: string | null = null;
+    if (Platform.OS === 'ios' && (await this.usesAppleSignIn())) {
+      try {
+        const cred = await AppleAuthentication.signInAsync({ requestedScopes: [] });
+        appleAuthorizationCode = cred.authorizationCode ?? null;
+      } catch (e) {
+        const k = (e as { code?: string }).code;
+        if (k === 'ERR_REQUEST_CANCELED' || k === 'ERR_CANCELED') throw new Error('cancelled');
+        // Apple unavailable: delete anyway; the server notes the sign-in wasn't revoked.
+      }
+    }
+    const { data, error } = await this.client.functions.invoke('delete-account', {
+      method: 'POST',
+      body: { appleAuthorizationCode },
+    });
+    if (error || !data?.ok) throw new Error('offline');
+    // The account is gone on the server, so only this phone's session is left to clear.
+    await this.client.auth.signOut({ scope: 'local' }).catch(() => {});
+    this.spaceId = null;
+    return { spaceDeleted: !!data.spaceDeleted, itemsReleased: Number(data.itemsReleased ?? 0) };
   }
 }
