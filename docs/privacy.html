@@ -38,7 +38,7 @@
     <tr><td><strong>Your shared space:</strong> the items you and your partner add (title, day, time, place, note), who owns each one, and a history of changes (assigned, Got it, Can't do it, handoffs, edits).</td><td>This is the app. Both of you see the same list and its history.</td></tr>
     <tr><td><strong>Invites:</strong> a short invite code and when it was used.</td><td>To let your partner join your space.</td></tr>
     <tr><td><strong>Notifications:</strong> your phone's push notification token, your notification settings and time zone, and a log of which notices were sent and whether they failed.</td><td>To send you notices about your items and to fix delivery problems. The log keeps the text of each notice, which can include an item's title.</td></tr>
-    <tr><td><strong>Forwarded emails:</strong> emails you send to your private TeamHome address, the sender addresses you confirm as yours, and for each email handled, its sender address and subject line.</td><td>To create items from them. See section 3.</td></tr>
+    <tr><td><strong>Forwarded emails:</strong> emails you send to your private TeamHome address, the sender addresses you confirm as yours (kept until you remove them or delete your account), and for each email handled, its sender address, subject line and result (kept for 30 days).</td><td>To create items from them. See section 3.</td></tr>
     <tr><td><strong>Calendar (only if you connect it):</strong> for Google Calendar, an encrypted token and the ID of the TeamHome calendar. For an iPhone calendar, the start and end times of your busy periods for the next 60 days, with no titles or details.</td><td>To keep your TeamHome calendar up to date and warn about clashes. See section 4.</td></tr>
     <tr><td><strong>Usage data:</strong> when the app is opened, which screens are shown and for how many seconds, and which buttons are used (for example Got it, the List / Week switch, invite shared). Stored with your account ID, never with the text of your items, names, places or email addresses.</td><td>To understand whether TeamHome is helping couples and improve it. You can turn this off (section 5).</td></tr>
   </table>
@@ -64,7 +64,8 @@
     <li>Only emails sent to your own private TeamHome address are read. TeamHome never opens your mailbox.</li>
     <li>Calendar invitations attached to an email are read by TeamHome's own server and never sent to the AI. Other emails are sent to Anthropic's AI to find the what, when and where. The item is saved and labelled "Added by AI from email" until either of you edits it.</li>
     <li>TeamHome deletes the email from its database once it has been read, and after 7 days at most. If the AI was unsure of a detail, the one sentence it came from is kept so you can check it, for 7 days at most. The email service we use to receive mail (Postmark) keeps its own copy under its retention terms (section 2).</li>
-    <li>For each email handled, TeamHome keeps the sender address, subject line and result (for example "added 2 items" or "nothing found") so you can see what happened in the app. These are kept until you delete your account.</li>
+    <li>For each email handled, TeamHome keeps the sender address, subject line and result (for example "added 2 items" or "nothing found") so you can see what happened in the app. These are kept for 30 days, then deleted. Notices about a forwarded email that mention its subject or sender have those removed from our notification log after 30 days too.</li>
+    <li>Addresses you confirm as yours are kept until you remove them or delete your account.</li>
     <li>Email from an address TeamHome doesn't recognise as yours is held until you confirm it in the app, and deleted after 7 days if you don't.</li>
     <li>TeamHome checks emails for signs of forgery and turns away some that fail those checks.</li>
   </ul>
@@ -97,7 +98,7 @@
   <h2>6. How long we keep data</h2>
   <ul>
     <li><strong>Your shared space</strong> is kept while you use TeamHome. Items you delete can be restored for 7 days; after that they can't be restored, and their record stays in your space's history until the space is deleted.</li>
-    <li><strong>Forwarded emails:</strong> deleted once read, and after 7 days at most (section 3).</li>
+    <li><strong>Forwarded emails:</strong> deleted once read, and after 7 days at most. The sender, subject and result of each handled email are kept for 30 days, and notices mentioning them are cleared after 30 days (section 3).</li>
     <li><strong>Invite codes</strong> stop working after 7 days.</li>
     <li><strong>Everything else about you</strong> is kept until you delete your account.</li>
     <li><strong>Copies held by providers</strong> (section 2) follow each provider's own retention terms.</li>
