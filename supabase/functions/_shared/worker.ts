@@ -79,12 +79,16 @@ function escapeHtml(s: string): string {
 }
 
 export function emailFor(m: OutgoingMessage, to: string, link: string): EmailMessage {
-  const text = `${m.body}\n\nOpen TeamHome: ${link}\n\nYou get these emails while TeamHome notifications are off. Turn on notifications in the app, or change this in You.`;
+  const footer =
+    m.data.kind === 'partner_left'
+      ? 'We email this as well because it changes your shared space. You can turn emails off in You.'
+      : 'You get these emails while TeamHome notifications are off. Turn on notifications in the app, or change this in You.';
+  const text = `${m.body}\n\nOpen TeamHome: ${link}\n\n${footer}`;
   const html = `<div style="font-family:-apple-system,Segoe UI,sans-serif;color:#25302B;max-width:520px">
 <h2 style="font-weight:600;font-size:20px;margin:0 0 8px">${escapeHtml(m.title)}</h2>
 <p style="font-size:15px;line-height:1.5;margin:0 0 16px">${escapeHtml(m.body)}</p>
 <p><a href="${escapeHtml(link)}" style="display:inline-block;background:#3E5C52;color:#fff;padding:10px 16px;border-radius:10px;text-decoration:none;font-weight:600">Open TeamHome</a></p>
-<p style="font-size:12px;color:#5D6B64">You get these emails while TeamHome notifications are off. Turn on notifications in the app, or change this in You.</p>
+<p style="font-size:12px;color:#5D6B64">${escapeHtml(footer)}</p>
 </div>`;
   return { to, subject: m.title, text, html };
 }

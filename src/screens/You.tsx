@@ -4,6 +4,7 @@ import type { NotificationSettings } from '../data/backend';
 import { DemoBackend } from '../data/demoBackend';
 import { SupabaseBackend } from '../data/supabaseBackend';
 import { CalendarCard } from '../calendar/CalendarCard';
+import { DeleteAccountCard } from './DeleteAccount';
 import { ForwardCard } from '../forwarding/ForwardCard';
 import { shareMessage } from '../invite/link';
 import { EMAIL_SWITCH_MESSAGE, requestPushPrimer } from '../notify/NotifyHost';
@@ -42,7 +43,9 @@ export function YouScreen() {
                 {m.displayName}
                 {m.id === me.id ? ' (you)' : ''}
               </Text>
-              <Text style={st.meta}>{m.joinedAt ? 'In the space' : "Invited, hasn't joined yet"}</Text>
+              <Text style={st.meta}>
+                {m.joinedAt ? 'In the space' : m.leftAt ? 'Deleted their account' : "Invited, hasn't joined yet"}
+              </Text>
             </View>
           </View>
         ))}
@@ -52,10 +55,17 @@ export function YouScreen() {
       {backend instanceof SupabaseBackend && partner && !partner.joinedAt ? (
         <Card style={{ gap: 12 }}>
           <SectionLabel>INVITE {partner.displayName.toUpperCase()}</SectionLabel>
-          <Text style={st.body}>
-            Send {partner.displayName} a link. Tapping it opens TeamHome and joins your space, no typing needed. It
-            works once, for 7 days. The code below works too.
-          </Text>
+          {partner.leftAt ? (
+            <Text style={st.body}>
+              {partner.displayName} deleted their account. Anything they had that's still coming up is Not decided, in
+              Needs action. To share the space again, send them (or someone new) a link.
+            </Text>
+          ) : (
+            <Text style={st.body}>
+              Send {partner.displayName} a link. Tapping it opens TeamHome and joins your space, no typing needed. It
+              works once, for 7 days. The code below works too.
+            </Text>
+          )}
           {invite ? (
             <Text style={st.code} accessibilityLabel={`Invite code ${invite.split('').join(' ')}`}>
               {invite.slice(0, 3)} {invite.slice(3)}
@@ -66,9 +76,13 @@ export function YouScreen() {
               title="Send invite link"
               height={46}
               style={{ flex: 1 }}
-              disabled={!invite}
               onPress={async () => {
-                const r = await Share.share({ message: shareMessage(invite!, me.displayName) });
+                let code = invite;
+                if (!code) {
+                  code = await backend.newInvite();
+                  setInvite(code);
+                }
+                const r = await Share.share({ message: shareMessage(code, me.displayName) });
                 if (r.action !== Share.dismissedAction) track('invite_shared', { channel: 'link' });
                 requestPushPrimer();
               }}
@@ -131,6 +145,8 @@ export function YouScreen() {
           }}
         />
       ) : null}
+
+      <DeleteAccountCard />
     </ScrollView>
   );
 }

@@ -237,6 +237,40 @@ Not covered by tracking: the week 0/4/8 surveys (H2, self-reported drops, satisf
 sign-in funnel before an account exists (summary shows people who signed in but never made or joined a space). The PRD
 has no A/B split in the MVP: AI email forwarding is on for everyone.
 
+## Delete account
+
+You > **Delete account** (at the bottom) opens a confirmation that says what will happen; **Delete my account**
+does it. Apple requires this for the App Store (guideline 5.1.1(v)).
+
+What happens (`supabase/migrations/20261212000000_delete_account.sql`, `supabase/functions/delete-account/`):
+
+- **Partner never joined:** the whole space and everything in it is deleted.
+- **Partner stays:** they keep the shared list. Anything still coming up that the leaver had becomes Not decided, so
+  it shows in the partner's Needs action. The leaver's handoff requests, and the partner's requests to the leaver,
+  are cleared. Items the leaver added stay (they're the household's); past and done items stay as history, with the
+  leaver's first name on them. The leaver's slot is empty again, so the partner can send a new invite link.
+- **The partner is told** once: "Daniel deleted their TeamHome account", by push and also by email (unless their
+  email updates are Off). It never counts toward the daily limit and waits for quiet hours like everything else.
+- **Deleted:** the sign-in, notification settings and phones, the forwarding address, known senders and forwarded
+  emails, the calendar connection (Google access is revoked and the TeamHome calendar removed; on iPhone the phone
+  removes its TeamHome calendar), busy times, and their usage data. One row with no person in it goes to
+  `analytics.account_deletions` (when, whether the partner stayed, days in the space).
+- **Sign in with Apple** is revoked: the phone asks Apple once more (Face ID) and the server uses that to revoke
+  TeamHome's access. Google sign-in leaves nothing to revoke on our side (Supabase doesn't keep the Google token);
+  people can remove TeamHome at myaccount.google.com > Security > Third-party connections.
+
+Setup:
+
+1. Supabase > SQL Editor: paste and run `supabase/migrations/20261212000000_delete_account.sql`.
+2. `supabase functions deploy delete-account` (keeps the normal sign-in check, so no `--no-verify-jwt`).
+3. For Apple revocation (once Sign in with Apple is live): Apple Developer > Certificates, IDs & Profiles > Keys > +,
+   tick **Sign in with Apple**, Configure > App ID `app.teamhome`, Register, then **Download** the `.p8` file (Apple
+   lets you download it only once). Then add three secrets in the Supabase dashboard, Edge Functions > Secrets (see
+   [Keeping secrets out of sight](#keeping-secrets-out-of-sight)): `APPLE_TEAM_ID` (your Team ID, shown under
+   Membership), `APPLE_KEY_ID` (the key's ID), and `APPLE_PRIVATE_KEY` (open the `.p8` file in TextEdit, copy
+   everything in it, and paste it into Value).
+   Without these the account is still deleted; only the Apple revocation is skipped (logged in the function's logs).
+
 ## Not in this first cut
 
 Repeating items and AI for share-sheet capture.

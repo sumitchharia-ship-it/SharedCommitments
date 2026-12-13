@@ -23,6 +23,9 @@
  *   commitment deleted since, never buzzes.
  * - Titles can be hidden on the lock screen ("Priya assigned you a commitment").
  * - Got it never notifies (it is not an outbox kind at all).
+ * - The partner deleting their account ('partner_left') goes by push and by
+ *   email (unless email is Off), never counts toward the cap, and waits for
+ *   quiet hours to end like anything else.
  */
 
 export type NoticeKind =
@@ -37,6 +40,8 @@ export type NoticeKind =
   | 'edited'
   | 'deleted'
   | 'partner_joined'
+  /** The partner deleted their account (reason = how many of their items are now Not decided). */
+  | 'partner_left'
   | 'reminder'
   | 'not_decided'
   // Email forwarding (FR12), to the forwarder about their own email.
@@ -278,6 +283,18 @@ export function copyFor(n: PendingNotice, ctx: RecipientContext): Copy {
         body: 'Anything you gave them is waiting in their Needs action.',
         category: null,
       };
+    case 'partner_left': {
+      const n2 = Number(n.reason) || 0;
+      const items =
+        n2 === 0
+          ? 'Your shared list is still here.'
+          : `${n2 === 1 ? '1 thing they had is' : `${n2} things they had are`} now Not decided, in your Needs action.`;
+      return {
+        title: `${who} deleted their TeamHome account`,
+        body: `They've left ${ctx.spaceName}. ${items} You can invite them again from You.`,
+        category: null,
+      };
+    }
     case 'reminder':
       if (c?.handoffPending) {
         return c.ownerId === ctx.memberId
@@ -354,7 +371,7 @@ const FIELD_CHECK: Record<string, string> = {
 /** Is this notice still worth sending, given the commitment as it is now? */
 function stillRelevant(n: PendingNotice, ctx: RecipientContext): boolean {
   const c = n.commitment;
-  if (n.kind === 'partner_joined' || n.kind === 'email_no_event' || n.kind === 'email_sender_check') return true;
+  if (n.kind === 'partner_joined' || n.kind === 'partner_left' || n.kind === 'email_no_event' || n.kind === 'email_sender_check') return true;
   // In the app only (FR12 matrix): TeamHome shows it under Forward emails.
   if (n.kind === 'email_rejected') return false;
   if (!c) return false;
@@ -378,6 +395,7 @@ function stillRelevant(n: PendingNotice, ctx: RecipientContext): boolean {
 }
 
 function isUrgent(n: PendingNotice, ctx: RecipientContext): boolean {
+  if (n.kind === 'partner_left') return true; // once, and too important to be capped
   if (!n.commitment) return false;
   const m = minutesUntil(n.commitment, ctx.now);
   return m <= URGENT_WITHIN_MIN;
@@ -487,7 +505,8 @@ export function planDelivery(ctx: RecipientContext, notices: PendingNotice[]): D
       isCapSummary: false,
     };
     messages.push({ ...base, channel, category: channel === 'push' ? copy.category : null });
-    if (alsoEmail) messages.push({ ...base, channel: 'email', category: null, countsTowardCap: false });
+    const emailToo = alsoEmail || (channel === 'push' && first.kind === 'partner_left' && ctx.emailUpdates !== 'off' && !!ctx.email);
+    if (emailToo) messages.push({ ...base, channel: 'email', category: null, countsTowardCap: false });
     for (const n of u.notices) outcomes.push({ id: n.id, status: 'sent' });
   };
 
