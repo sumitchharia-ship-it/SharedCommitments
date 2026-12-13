@@ -4,7 +4,7 @@ import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, TextInput
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { InvitePreview, SupabaseBackend } from '../data/supabaseBackend';
 import { DomainError } from '../domain/types';
-import { savePendingInvite } from '../invite/link';
+import { cleanInviteCode, isWholeInviteCode, savePendingInvite } from '../invite/link';
 import { useApp } from '../state/AppState';
 import { Button, Card } from '../ui/components';
 import { Logo } from '../ui/icons';
@@ -24,6 +24,7 @@ const JOIN_ERRORS = {
   invite_invalid: 'That invite has expired or was already used. Ask for a new one.',
   space_full: 'This space already has two people.',
   in_other_space: "You're already in another space.",
+  too_many_tries: 'Too many codes that didn’t work. Wait a few minutes, or tap the invite link instead.',
 };
 
 /**
@@ -310,16 +311,10 @@ export function Onboarding({
               <TextInput
                 accessibilityLabel="Invite code"
                 value={inviteCode}
-                onChangeText={(t) =>
-                  setInviteCode(
-                    t
-                      .toUpperCase()
-                      .replace(/[^A-Z0-9]/g, '')
-                      .slice(0, 6),
-                  )
-                }
+                onChangeText={(t) => setInviteCode(cleanInviteCode(t))}
                 autoCapitalize="characters"
-                placeholder="K7Q2MF"
+                autoCorrect={false}
+                placeholder="K7Q2MF9X"
                 placeholderTextColor="#8A938E"
                 style={[st.input, { letterSpacing: 4, textAlign: 'center' }]}
               />
@@ -327,7 +322,7 @@ export function Onboarding({
                 title="Join"
                 kind="secondary"
                 busy={busy === 'join'}
-                disabled={inviteCode.length !== 6}
+                disabled={!isWholeInviteCode(inviteCode)}
                 onPress={() => join(inviteCode, myName.trim() || null)}
               />
             </Card>

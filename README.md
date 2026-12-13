@@ -39,6 +39,11 @@ works on its own. Links use `teamhome://join/<code>` until you have a website. W
 `EXPO_PUBLIC_INVITE_BASE_URL=https://yourdomain` so links are normal web links (they open the web app, or the
 installed app once iOS universal links / Android app links are set up for the domain).
 
+Invite codes are 8 characters (shown "K7Q2 MF9X"; spaces and dashes are fine when typing) from a secure random
+source, used once and valid for 7 days. Wrong codes are counted: the sign-in-free preview stops answering after 20
+misses in 10 minutes from one address (500 from everyone), and joining stops after 10 misses an hour per account or
+20 in 10 minutes per address.
+
 ## How it fits together
 
 | Where | What |

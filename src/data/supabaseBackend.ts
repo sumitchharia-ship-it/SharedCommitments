@@ -281,6 +281,8 @@ export class SupabaseBackend implements Backend {
     const { data, error } = await this.client.rpc('invite_preview', { p_code: code });
     if (error) throw toDomainError(error);
     const j = data as Record<string, unknown>;
+    // Too many wrong codes from here lately: say nothing either way (joining still works).
+    if (j?.limited) throw toDomainError({ message: 'too_many_tries' });
     if (!j?.valid) return null;
     return {
       inviterName: String(j.inviter_name ?? ''),
@@ -371,8 +373,11 @@ export class SupabaseBackend implements Backend {
     return data as { invite_code: string };
   }
   async joinSpace(code: string, displayName: string | null) {
-    const { error } = await this.client.rpc('join_space', { p_code: code, p_display_name: displayName });
+    const { data, error } = await this.client.rpc('join_space', { p_code: code, p_display_name: displayName });
     if (error) throw toDomainError(error);
+    // A code that doesn't work is answered, not raised, so the server can count it.
+    const failed = (data as { error?: string } | null)?.error;
+    if (failed) throw toDomainError({ message: failed });
   }
   async newInvite(): Promise<string> {
     const { data, error } = await this.client.rpc('create_invite', { p_space: this.spaceId });
