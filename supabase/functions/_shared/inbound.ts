@@ -29,6 +29,8 @@ export interface ReceivedEmail extends ForwardedEmail {
   sizeBytes: number;
   /** SPF or DKIM passed for the sender's domain. */
   authenticated: boolean;
+  /** For mail a Gmail filter sent on: the Gmail account that forwarded it (see gmailAutoForwarder). */
+  autoForwardedBy?: string | null;
 }
 
 interface Lookup {
@@ -62,18 +64,23 @@ const payloadOf = (e: ForwardedEmail): ForwardedEmail => ({
   subject: e.subject,
   text: e.text.slice(0, 100_000),
   calendars: e.calendars.map((c) => c.slice(0, 200_000)),
+  ...(e.autoForwarded ? { autoForwarded: true } : {}),
 });
 
 export async function receiveEmail(deps: InboundDeps, email: ReceivedEmail): Promise<ReceiveResult> {
   const token = email.to.map(tokenFromAddress).find((t) => t);
   if (!token) return 'unknown_address';
-  const who = await deps.rpc<Lookup>('inbound_lookup', { p_token: token, p_from: email.from });
+  // A Gmail filter keeps the school in From: the person is the account that forwarded it.
+  const autoForwarded = !!email.autoForwardedBy;
+  const sender = email.autoForwardedBy || email.from;
+  email = { ...email, autoForwarded };
+  const who = await deps.rpc<Lookup>('inbound_lookup', { p_token: token, p_from: sender });
   if (!who?.found) return 'unknown_address';
 
   const record = (status: string, reason: string | null = null, payload: ForwardedEmail | null = null) =>
     deps.rpc<string>('inbound_record', {
       p_member: who.member_id,
-      p_from: email.from,
+      p_from: sender,
       p_subject: email.subject,
       p_status: status,
       p_reason: reason,
@@ -113,11 +120,15 @@ export async function receiveEmail(deps: InboundDeps, email: ReceivedEmail): Pro
 
 /** Events from an email: calendar invitations as they are, otherwise the AI's reading. */
 export async function eventsFrom(deps: InboundDeps, email: ForwardedEmail, ctx: EmailContext): Promise<EmailEvent[]> {
-  const typedOwner = ownerHint(email.text, ctx);
+  // Forwarded by a mail rule: nobody typed an owner, so nothing in the email can pick one.
+  const typedOwner = email.autoForwarded ? null : ownerHint(email.text, ctx);
   const fromIcs = email.calendars.flatMap((c) => parseIcs(c, ctx)).filter((e) => e.date >= ctx.today);
   if (fromIcs.length) return fromIcs.map((e) => ({ ...e, owner: typedOwner }));
   const answer = await deps.readWithAi(email, ctx);
-  return normalizeAiEvents(answer, ctx).map((e) => ({ ...e, owner: typedOwner ?? e.owner }));
+  return normalizeAiEvents(answer, ctx).map((e) => ({
+    ...e,
+    owner: email.autoForwarded ? null : (typedOwner ?? e.owner),
+  }));
 }
 
 export async function readEmail(deps: InboundDeps, id: string, email: ForwardedEmail, ctx: EmailContext) {
