@@ -27,6 +27,16 @@ for free at `https://sumitchharia-ship-it.github.io/SharedCommitments/` (repo Se
 the code collects and shares: a change to data, providers or Google scopes needs a change there too. The legal text is
 a draft, not legal advice.
 
+## Run on the iPhone simulator without a paid Apple account
+
+```bash
+TEAMHOME_SIMULATOR=1 npx expo run:ios
+```
+
+`app.config.js` leaves Sign in with Apple out of this build only. Its entitlement makes Expo require a code signing
+certificate even for the simulator, and it needs the paid Apple Developer account anyway. Continue with Google and email
+codes still work. If an `ios/` folder was made without the setting, delete it first (`rm -rf ios`) so it's made again.
+
 ## Connect a real Supabase project
 
 1. Create a project at supabase.com.
