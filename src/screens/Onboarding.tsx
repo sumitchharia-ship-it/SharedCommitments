@@ -1,4 +1,5 @@
 import * as AppleAuthentication from 'expo-apple-authentication';
+import Constants from 'expo-constants';
 import { useEffect, useState } from 'react';
 import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -58,7 +59,9 @@ export function Onboarding({
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (Platform.OS === 'ios')
+    // A simulator build made with TEAMHOME_SIMULATOR=1 has no Sign in with Apple (app.config.js).
+    const appleBuiltIn = (Constants.expoConfig?.extra as { appleSignIn?: boolean } | undefined)?.appleSignIn !== false;
+    if (Platform.OS === 'ios' && appleBuiltIn)
       AppleAuthentication.isAvailableAsync()
         .then(setAppleAvailable)
         .catch(() => {});

@@ -33,6 +33,8 @@ module.exports = ({ config }) => {
   return {
     ...config,
     ios: { ...config.ios, usesAppleSignIn: false },
+    // Tells the sign-in screen to hide the Apple button (src/screens/Onboarding.tsx).
+    extra: { ...config.extra, appleSignIn: false },
     plugins: [...(config.plugins ?? []), withoutAppleSignIn],
   };
 };
