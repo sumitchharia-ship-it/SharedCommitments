@@ -3,11 +3,12 @@
 //
 // Secrets:
 //   SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY  (provided by Supabase)
-//   CRON_SECRET          shared secret the scheduler sends as "Authorization: Bearer <secret>"
+//   (The scheduler's password is in Supabase Vault, see 20261214000000_secrets_in_vault.sql.)
 //   RESEND_API_KEY       email fallback (https://resend.com); without it emails are skipped
 //   EMAIL_FROM           e.g. "TeamHome <hello@teamhome.app>"
 //   EXPO_ACCESS_TOKEN    optional, if push security is enabled on the Expo project
 import { createClient } from 'npm:@supabase/supabase-js@2';
+import { bearerToken, passwordOk } from '../_shared/secrets.ts';
 import { runDelivery, type EmailMessage, type ExpoMessage, type ExpoTicket } from '../_shared/worker.ts';
 
 const supabase = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, {
@@ -53,8 +54,12 @@ async function sendEmail(m: EmailMessage): Promise<void> {
 }
 
 Deno.serve(async (req) => {
-  const secret = Deno.env.get('CRON_SECRET');
-  if (!secret || req.headers.get('authorization') !== `Bearer ${secret}`) {
+  const rpc = async (fn: string, args: Record<string, unknown>) => {
+    const { data, error } = await supabase.rpc(fn, args);
+    if (error) throw new Error(`${fn}: ${error.message}`);
+    return data;
+  };
+  if (!(await passwordOk(rpc, 'cron_secret_ok', bearerToken(req)))) {
     return new Response('unauthorized', { status: 401 });
   }
   try {

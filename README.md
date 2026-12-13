@@ -111,21 +111,15 @@ and a nudge to both of you when something is still Not decided 48 hours on.
 
 1. Push needs an EAS project: `npx eas init`, which fills `expo.extra.eas.projectId` in `app.json`, then a development build (`npx eas build --profile development`). Expo Go can't receive push on Android.
 2. Email uses [Resend](https://resend.com). Verify a sending domain and make an API key.
-3. Deploy the function and set its secrets:
+3. Deploy the function:
    ```bash
    supabase functions deploy deliver-notifications --no-verify-jwt
-   supabase secrets set CRON_SECRET=<long random string> RESEND_API_KEY=<key> EMAIL_FROM="TeamHome <hello@yourdomain>"
-   # optional: EXPO_ACCESS_TOKEN if push security is on for the Expo project
    ```
-4. Schedule it every minute (SQL editor; enable the `pg_cron` and `pg_net` extensions first):
-   ```sql
-   select cron.schedule('deliver-notifications', '* * * * *', $$
-     select net.http_post(
-       url := 'https://<project-ref>.supabase.co/functions/v1/deliver-notifications',
-       headers := jsonb_build_object('Authorization', 'Bearer <CRON_SECRET>')
-     );
-   $$);
-   ```
+4. Add its secrets in the dashboard (see [Keeping secrets out of sight](#keeping-secrets-out-of-sight)):
+   `RESEND_API_KEY`, `EMAIL_FROM` (e.g. `TeamHome <hello@yourdomain>`), and optionally
+   `EXPO_ACCESS_TOKEN` if push security is on for the Expo project.
+5. Schedule it, and the other every-minute jobs, once: see
+   [Every-minute jobs](#every-minute-jobs).
 `delivery_log` records every push and email sent, with any error. Failed
 sends retry with backoff and give up after 5 attempts.
 
@@ -148,26 +142,22 @@ forwarded email to say who has it; otherwise it's Not decided.
 
 1. An inbound email service. These steps use [Postmark](https://postmarkapp.com) inbound:
    point an MX record for a subdomain (e.g. `in.yourdomain`) at `inbound.postmarkapp.com`,
-   add it as the inbound domain, and set the inbound webhook to
-   `https://teamhome:<INBOUND_SECRET>@<project-ref>.supabase.co/functions/v1/inbound-email`.
+   add it as the inbound domain, and set the inbound webhook to the address this gives you in the
+   Supabase SQL Editor (it makes the webhook password in Vault the first time; this is the only place
+   it is ever shown, so paste it straight into Postmark and close the tab):
+   ```sql
+   select public.postmark_webhook_url('https://<project-ref>.supabase.co');
+   ```
 2. A Claude API key from [console.anthropic.com](https://console.anthropic.com). The PRD asks for a
    provider that keeps no data: ask Anthropic to turn on zero data retention for that organization.
-3. Deploy and set secrets:
+3. Deploy, then add `ANTHROPIC_API_KEY` (and optionally `AI_MODEL`, default claude-opus-5-5) in the
+   dashboard (see [Keeping secrets out of sight](#keeping-secrets-out-of-sight)):
    ```bash
    supabase functions deploy inbound-email --no-verify-jwt
-   supabase secrets set INBOUND_SECRET=<long random string> ANTHROPIC_API_KEY=<key>
-   # optional: AI_MODEL (default claude-opus-5-5)
    ```
 4. Tell the app the inbound domain: `EXPO_PUBLIC_INBOUND_DOMAIN=in.yourdomain` in `.env`.
-5. Schedule the sweep every minute (reads emails released by "Yes, it's mine" and any a stopped reader left):
-   ```sql
-   select cron.schedule('inbound-email-sweep', '* * * * *', $$
-     select net.http_post(
-       url := 'https://<project-ref>.supabase.co/functions/v1/inbound-email?sweep=1',
-       headers := jsonb_build_object('Authorization', 'Bearer <CRON_SECRET>')
-     );
-   $$);
-   ```
+5. The sweep (reads emails released by "Yes, it's mine" and any a stopped reader left) is one of the
+   [Every-minute jobs](#every-minute-jobs).
 
 ## Your own calendar (FR13)
 
@@ -186,22 +176,16 @@ rest use Google.
 1. In [Google Cloud console](https://console.cloud.google.com): make a project, turn on **Google Calendar API**, set up the OAuth consent screen with the two scopes above, and make an OAuth client of type **Web application** with this redirect URI:
    `https://<project-ref>.supabase.co/functions/v1/calendar-google/callback`.
    Until Google reviews the app, up to 100 test users you list can connect.
-2. Deploy and set secrets:
+2. Deploy:
    ```bash
    supabase functions deploy calendar-google --no-verify-jwt
    supabase functions deploy calendar-busy
    supabase functions deploy calendar-sync --no-verify-jwt
-   supabase secrets set GOOGLE_CALENDAR_CLIENT_ID=<id> GOOGLE_CALENDAR_CLIENT_SECRET=<secret> CALENDAR_TOKEN_KEY=<long random string>
    ```
-3. Schedule `calendar-sync` every minute, as for notifications:
-   ```sql
-   select cron.schedule('calendar-sync', '* * * * *', $$
-     select net.http_post(
-       url := 'https://<project-ref>.supabase.co/functions/v1/calendar-sync',
-       headers := jsonb_build_object('Authorization', 'Bearer <CRON_SECRET>')
-     );
-   $$);
-   ```
+3. Add `GOOGLE_CALENDAR_CLIENT_ID`, `GOOGLE_CALENDAR_CLIENT_SECRET` and `CALENDAR_TOKEN_KEY` in the
+   dashboard (see [Keeping secrets out of sight](#keeping-secrets-out-of-sight); it says how to make
+   `CALENDAR_TOKEN_KEY` without ever seeing it).
+4. `calendar-sync` is one of the [Every-minute jobs](#every-minute-jobs).
 
 The iPhone calendar needs the app's own build (not Expo Go); the permission text is in `app.json`.
 
@@ -279,3 +263,63 @@ Setup:
 ## Not in this first cut
 
 Repeating items and AI for share-sheet capture.
+
+## Keeping secrets out of sight
+
+No password or key is ever written in this repository, in a scheduled job, or typed on a command line
+(where it would stay in the Terminal's history). Each one lives in one of two encrypted places:
+
+| Secret | Where it lives | Who makes it |
+| --- | --- | --- |
+| Scheduler password (the every-minute jobs) | Supabase Vault, as `teamhome_cron_secret` | Made at random by `setup_teamhome_schedules` |
+| Postmark webhook password | Supabase Vault, as `teamhome_inbound_secret` | Made at random by `postmark_webhook_url` |
+| `RESEND_API_KEY`, `ANTHROPIC_API_KEY`, `GOOGLE_CALENDAR_CLIENT_SECRET`, `CALENDAR_TOKEN_KEY`, `EXPO_ACCESS_TOKEN` (and the Apple key, if set) | Edge Function secrets | You paste them in once |
+
+Both are encrypted at rest, and the dashboard never shows an Edge Function secret's value again
+after you save it. The app's `EXPO_PUBLIC_SUPABASE_ANON_KEY` is not a secret: it's meant to be in the
+app, and the database rules decide what it can do.
+
+The one exception: Postmark can only take its password inside the webhook address, so the address
+is visible in Postmark's own settings, behind your Postmark sign-in.
+
+**Add an Edge Function secret (click by click)**
+
+1. Open [supabase.com/dashboard](https://supabase.com/dashboard) and click your project.
+2. In the left sidebar, click **Edge Functions**, then **Secrets**.
+3. Under **Add new secret**, type the name (e.g. `RESEND_API_KEY`) in **Name**, and paste the value
+   in **Value**.
+4. Click **Save**. The value is stored encrypted and only its fingerprint is shown from then on.
+5. If a function is already running, redeploy it so it picks the secret up.
+
+**Make `CALENDAR_TOKEN_KEY` without seeing it:** on your Mac, open **Terminal**, paste
+`openssl rand -hex 32 | pbcopy` and press Return. Nothing is shown, but a new random key is now on
+your clipboard. Paste it straight into **Value** in step 3 above. Keep this key: if it's lost or
+changed, everyone has to connect Google Calendar again.
+
+### Every-minute jobs
+
+Notifications, the email sweep and Google Calendar sync each run every minute. Set all three up
+once:
+
+1. In the Supabase dashboard, click **Database** in the left sidebar, then **Extensions**. Search for
+   `pg_cron` and switch it on, then do the same for `pg_net`.
+2. Click **SQL Editor** in the left sidebar, then **New query**.
+3. Paste this, with your project's address in place of `<project-ref>` (it's in
+   **Project Settings > Data API**, under **Project URL**), and click **Run**:
+   ```sql
+   select public.setup_teamhome_schedules('https://<project-ref>.supabase.co');
+   ```
+   It answers with the three jobs it scheduled. It also makes the scheduler password at random and
+   keeps it in Vault. The jobs only say where to find the password, so it never shows up in them
+   (you can check under **Integrations > Cron**). Running it again is safe and keeps the same
+   password.
+
+**If you set things up before Dec 2026** (with `CRON_SECRET` or `INBOUND_SECRET`):
+
+1. Run `setup_teamhome_schedules` as above. It replaces the three old jobs, which had the password
+   written in them.
+2. In **Edge Functions > Secrets**, delete `CRON_SECRET` and `INBOUND_SECRET`. They're no longer used.
+3. Run `postmark_webhook_url` (in [Email forwarding](#email-forwarding-fr12)) and paste the new address
+   into Postmark's inbound webhook setting. The old password stops working.
+4. In **SQL Editor**, delete any saved queries that had the old password in them.
+
