@@ -188,8 +188,8 @@ You can try forwarding before you own a domain:
   MX record; the webhook is set the same way (step 1).
 - To test with Gemini instead of Claude, add the function secrets `AI_PROVIDER=gemini` and
   `GEMINI_API_KEY` (from [Google AI Studio](https://aistudio.google.com/apikey)); optionally
-  `GEMINI_MODEL` (default gemini-2.5-flash). Remove `AI_PROVIDER` (or set it to `claude`) to go back.
-  **Made-up test emails only:** on Gemini's free tier Google may use what is sent to improve its
+  `GEMINI_MODEL` (default gemini-3.6-flash). Remove `AI_PROVIDER` (or set it to `claude`) to go back.
+  **Made-up test emails only** (never real family mail, even your own): on Gemini's free tier Google may use what is sent to improve its
   products, which the PRD's zero-retention rule and the privacy policy (Anthropic only) don't allow
   for real family mail. Before real people use Gemini, use a paid (billing-on) project and update
   `docs/privacy.html`.

@@ -13,7 +13,7 @@
  */
 import { EVENTS_SCHEMA, systemPrompt, userPrompt, type AiAnswer, type EmailContext, type ForwardedEmail } from './extract.ts';
 
-export const GEMINI_DEFAULT_MODEL = 'gemini-2.5-flash';
+export const GEMINI_DEFAULT_MODEL = 'gemini-3.6-flash';
 
 type Json = Record<string, unknown>;
 

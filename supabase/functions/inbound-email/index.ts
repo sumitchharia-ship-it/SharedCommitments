@@ -16,7 +16,7 @@
 //   ANTHROPIC_API_KEY  Claude API key (use an organization with zero data retention)
 //   GEMINI_API_KEY     Gemini API key from Google AI Studio, when AI_PROVIDER=gemini
 //   AI_MODEL           optional Claude model, default claude-opus-5-5
-//   GEMINI_MODEL       optional Gemini model, default gemini-2.5-flash
+//   GEMINI_MODEL       optional Gemini model, default gemini-3.6-flash
 import Anthropic from 'npm:@anthropic-ai/sdk';
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import {
@@ -41,6 +41,7 @@ let anthropic: Anthropic | null = null; // made on first use, so Gemini-only set
 
 async function readWithAi(email: ForwardedEmail, ctx: EmailContext): Promise<AiAnswer> {
   if ((Deno.env.get('AI_PROVIDER') ?? '').trim().toLowerCase() === 'gemini') {
+    console.warn('inbound-email: reading with Gemini (AI_PROVIDER=gemini). Testing only: not for real family emails.');
     return readWithGemini(email, ctx, {
       apiKey: Deno.env.get('GEMINI_API_KEY') ?? '',
       model: Deno.env.get('GEMINI_MODEL') || GEMINI_DEFAULT_MODEL,
