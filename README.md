@@ -173,9 +173,26 @@ forwarded email to say who has it; otherwise it's Not decided.
    ```bash
    supabase functions deploy inbound-email --no-verify-jwt
    ```
-4. Tell the app the inbound domain: `EXPO_PUBLIC_INBOUND_DOMAIN=in.yourdomain` in `.env`.
+4. Tell the app the inbound domain: `EXPO_PUBLIC_INBOUND_DOMAIN=in.yourdomain` in `.env` (no domain yet? see below).
 5. The sweep (reads emails released by "Yes, it's mine" and any a stopped reader left) is one of the
    [Every-minute jobs](#every-minute-jobs).
+
+**Testing without a domain (Postmark's shared address, Gemini)**
+
+You can try forwarding before you own a domain:
+
+- Postmark gives every server a free inbound address like `<hash>@inbound.postmarkapp.com`
+  (Servers > your server > Default Inbound Stream > Setup instructions). Put it in `.env` as
+  `EXPO_PUBLIC_INBOUND_ADDRESS=<hash>@inbound.postmarkapp.com`. The app then shows each person
+  `<hash>+sumit-7k2fq9x3@inbound.postmarkapp.com`; the part after the plus says whose it is. Skip the
+  MX record; the webhook is set the same way (step 1).
+- To test with Gemini instead of Claude, add the function secrets `AI_PROVIDER=gemini` and
+  `GEMINI_API_KEY` (from [Google AI Studio](https://aistudio.google.com/apikey)); optionally
+  `GEMINI_MODEL` (default gemini-3.6-flash). Remove `AI_PROVIDER` (or set it to `claude`) to go back.
+  **Made-up test emails only** (never real family mail, even your own): on Gemini's free tier Google may use what is sent to improve its
+  products, which the PRD's zero-retention rule and the privacy policy (Anthropic only) don't allow
+  for real family mail. Before real people use Gemini, use a paid (billing-on) project and update
+  `docs/privacy.html`.
 
 ## Your own calendar (FR13)
 
