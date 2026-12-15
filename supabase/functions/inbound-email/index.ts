@@ -2,7 +2,8 @@
 //
 // The mail provider (Postmark inbound, see README "Email forwarding") posts
 // each email to this function as JSON. It answers at once and reads the email
-// afterwards: a calendar invitation directly, anything else with Claude.
+// afterwards: a calendar invitation directly, anything else with Claude
+// (or Gemini, for testing: AI_PROVIDER=gemini).
 // Every minute the scheduler also calls it with "?sweep=1" to read emails
 // released by "Yes, that's mine" and any a stopped reader left behind.
 //
@@ -11,8 +12,11 @@
 //   The webhook password (https://teamhome:<password>@…/inbound-email) and the
 //   scheduler's password for the sweep are in Supabase Vault, see
 //   20261214000000_secrets_in_vault.sql.
+//   AI_PROVIDER        optional: "claude" (default) or "gemini" (testing with made-up emails only)
 //   ANTHROPIC_API_KEY  Claude API key (use an organization with zero data retention)
-//   AI_MODEL           optional, default claude-opus-5-5
+//   GEMINI_API_KEY     Gemini API key from Google AI Studio, when AI_PROVIDER=gemini
+//   AI_MODEL           optional Claude model, default claude-opus-5-5
+//   GEMINI_MODEL       optional Gemini model, default gemini-2.5-flash
 import Anthropic from 'npm:@anthropic-ai/sdk';
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import {
@@ -24,6 +28,7 @@ import {
   type EmailContext,
   type ForwardedEmail,
 } from '../_shared/extract.ts';
+import { GEMINI_DEFAULT_MODEL, readWithGemini } from '../_shared/gemini.ts';
 import { readWaiting, receiveEmail, type InboundDeps, type ReceivedEmail } from '../_shared/inbound.ts';
 import { basicPassword, bearerToken, passwordOk } from '../_shared/secrets.ts';
 
@@ -32,9 +37,16 @@ declare const EdgeRuntime: { waitUntil(p: Promise<unknown>): void } | undefined;
 const supabase = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, {
   auth: { persistSession: false },
 });
-const anthropic = new Anthropic(); // reads ANTHROPIC_API_KEY
+let anthropic: Anthropic | null = null; // made on first use, so Gemini-only setups need no Claude key
 
 async function readWithAi(email: ForwardedEmail, ctx: EmailContext): Promise<AiAnswer> {
+  if ((Deno.env.get('AI_PROVIDER') ?? '').trim().toLowerCase() === 'gemini') {
+    return readWithGemini(email, ctx, {
+      apiKey: Deno.env.get('GEMINI_API_KEY') ?? '',
+      model: Deno.env.get('GEMINI_MODEL') || GEMINI_DEFAULT_MODEL,
+    });
+  }
+  anthropic ??= new Anthropic(); // reads ANTHROPIC_API_KEY
   const response = await anthropic.messages.create({
     model: Deno.env.get('AI_MODEL') ?? 'claude-opus-5-5',
     max_tokens: 16000,

@@ -5,12 +5,29 @@ import type { AiField } from '../domain/types';
 /** Where forwarded mail arrives (the inbound provider's domain). */
 export const INBOUND_DOMAIN = process.env.EXPO_PUBLIC_INBOUND_DOMAIN || 'in.teamhome.app';
 
-export function forwardingAddress(name: string | null | undefined, token: string): string {
+/**
+ * Without a domain: the mail provider's own inbound address, e.g. Postmark's
+ * "<hash>@inbound.postmarkapp.com". Each person's part goes after a plus.
+ */
+export const INBOUND_ADDRESS = process.env.EXPO_PUBLIC_INBOUND_ADDRESS || '';
+
+export function forwardingAddress(
+  name: string | null | undefined,
+  token: string,
+  shared: string = INBOUND_ADDRESS,
+  domain: string = INBOUND_DOMAIN,
+): string {
   const clean = (name ?? '')
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '')
     .slice(0, 20);
-  return `${clean ? `${clean}-` : ''}${token}@${INBOUND_DOMAIN}`;
+  const mine = `${clean ? `${clean}-` : ''}${token}`;
+  const at = shared.trim().lastIndexOf('@');
+  if (at > 0) {
+    const s = shared.trim();
+    return `${s.slice(0, at).split('+')[0]}+${mine}${s.slice(at)}`;
+  }
+  return `${mine}@${domain}`;
 }
 
 export function toForwarding(j: Record<string, unknown>): ForwardingInfo {

@@ -56,13 +56,19 @@ export interface ForwardedEmail {
 // ---------------------------------------------------------------------------
 // Address
 
-/** "priya-7k2fq9x3@in.teamhome.app" -> "7k2fq9x3". The name part is only for people. */
+/**
+ * "priya-7k2fq9x3@in.teamhome.app" -> "7k2fq9x3". The name part is only for people.
+ * Without a domain of our own, the address is the mail provider's shared one with
+ * ours after a plus: "<postmark-hash>+priya-7k2fq9x3@inbound.postmarkapp.com".
+ */
 export function tokenFromAddress(address: string): string | null {
   const m = /([a-z0-9.+_-]+)@/i.exec(address.trim());
   if (!m) return null;
-  const local = m[1].split('+')[0];
-  const token = local.slice(local.lastIndexOf('-') + 1).toLowerCase();
-  return /^[a-z2-9]{8}$/.test(token) ? token : null;
+  for (const part of m[1].split('+')) {
+    const token = part.slice(part.lastIndexOf('-') + 1).toLowerCase();
+    if (/^[a-z2-9]{8}$/.test(token)) return token;
+  }
+  return null;
 }
 
 /** Gmail's "confirm forwarding" email: its code is shown in the app, not mailed anywhere. */

@@ -31,6 +31,14 @@ describe('addresses', () => {
     expect(tokenFromAddress('hello@in.teamhome.app')).toBeNull();
   });
 
+  it("finds the token after the plus on the mail provider's shared address (no domain of our own)", () => {
+    const hash = '451d9b70cf9364d23ff6f9d51d870251';
+    expect(tokenFromAddress(`${hash}+sumit-7k2fq9x3@inbound.postmarkapp.com`)).toBe('7k2fq9x3');
+    expect(tokenFromAddress(`${hash}+7K2FQ9X3@inbound.postmarkapp.com`)).toBe('7k2fq9x3');
+    expect(tokenFromAddress(`${hash}@inbound.postmarkapp.com`)).toBeNull();
+    expect(tokenFromAddress(`${hash}+hello@inbound.postmarkapp.com`)).toBeNull();
+  });
+
   it("shows Gmail's forwarding confirmation code", () => {
     expect(
       gmailConfirmationCode({
