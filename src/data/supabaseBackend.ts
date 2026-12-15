@@ -390,6 +390,8 @@ export class SupabaseBackend implements Backend {
       .select('code, expires_at')
       .is('used_at', null)
       .is('revoked_at', null)
+      // An expired code would only reach the partner as "invite invalid"; make a new one instead.
+      .gt('expires_at', new Date().toISOString())
       .order('created_at', { ascending: false })
       .limit(1)
       .maybeSingle();
