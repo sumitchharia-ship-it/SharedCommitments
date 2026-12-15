@@ -3,10 +3,12 @@ import { router } from 'expo-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View, type ScrollViewInstance } from 'react-native';
 import { inbox, upcomingByDate } from '../domain/rules';
+import { SupabaseBackend } from '../data/supabaseBackend';
+import { useSendInvite } from '../invite/useSendInvite';
 import { loadUpcomingView, saveUpcomingView, type UpcomingView } from '../state/prefs';
 import { useApp } from '../state/AppState';
 import { track } from '../telemetry/track';
-import { Avatar, avatarColor, Card, CommitmentRow, HandoffPill, NotDecidedPill, OwnerPill, SectionLabel } from '../ui/components';
+import { Avatar, avatarColor, Button, Card, CommitmentRow, HandoffPill, NotDecidedPill, OwnerPill, SectionLabel } from '../ui/components';
 import { dayHeader } from '../ui/format';
 import { Chevron } from '../ui/icons';
 import { firstDayOfWeek } from '../ui/locale';
@@ -19,7 +21,8 @@ import { WeekView } from './Week';
  * switch remembers the last choice per person.
  */
 export function UpcomingScreen({ onOpenInbox }: { onOpenInbox: () => void }) {
-  const { snapshot, now, nameOf, me, partner, highlightId } = useApp();
+  const { snapshot, now, nameOf, me, partner, highlightId, backend } = useApp();
+  const invite = useSendInvite();
   const groups = useMemo(() => (snapshot ? upcomingByDate(snapshot.commitments, now) : []), [snapshot, now]);
   const waiting = useMemo(() => (snapshot ? inbox(snapshot.commitments, snapshot.me, now).length : 0), [snapshot, now]);
   const [view, setView] = useState<UpcomingView>('list');
@@ -68,12 +71,24 @@ export function UpcomingScreen({ onOpenInbox }: { onOpenInbox: () => void }) {
       </View>
 
       {partner && !partner.joinedAt ? (
-        <Card style={st.banner}>
-          <Avatar name={partner.displayName} bg={avatarColor(members, partner.id)} size={34} dashed />
-          <View style={{ flex: 1 }}>
-            <Text style={st.bannerTitle}>{partner.displayName} hasn't joined yet</Text>
-            <Text style={st.bannerSub}>Anything you give them is waiting for when they join.</Text>
+        <Card style={st.bannerCard}>
+          <View style={st.banner}>
+            <Avatar name={partner.displayName} bg={avatarColor(members, partner.id)} size={34} dashed />
+            <View style={{ flex: 1 }}>
+              <Text style={st.bannerTitle}>{partner.displayName} hasn't joined yet</Text>
+              <Text style={st.bannerSub}>
+                Send them a link to join. Anything you give them is waiting for when they join.
+              </Text>
+            </View>
           </View>
+          {backend instanceof SupabaseBackend ? (
+            <Button
+              title={`Invite ${partner.displayName}`}
+              height={44}
+              busy={invite.busy}
+              onPress={() => invite.send()}
+            />
+          ) : null}
         </Card>
       ) : null}
 
@@ -193,7 +208,8 @@ const st = StyleSheet.create({
   spaceName: { fontFamily: font.semibold, fontSize: 13, color: color.muted },
   h1: { fontFamily: font.serif, fontSize: 30, letterSpacing: -0.4, color: color.text, marginTop: 2 },
   overlap: { marginLeft: -10, borderWidth: 2, borderColor: color.bg, borderRadius: 20 },
-  banner: { flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 6 },
+  bannerCard: { gap: 12, marginBottom: 6 },
+  banner: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   bannerTitle: { fontFamily: font.bold, fontSize: 15, color: color.text },
   bannerSub: { fontFamily: font.regular, fontSize: 13, color: color.muted },
   strip: {
