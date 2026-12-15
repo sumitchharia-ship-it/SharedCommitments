@@ -1,23 +1,24 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Pressable, ScrollView, Share, StyleSheet, Switch, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 import type { NotificationSettings } from '../data/backend';
 import { DemoBackend } from '../data/demoBackend';
 import { SupabaseBackend } from '../data/supabaseBackend';
 import { CalendarCard } from '../calendar/CalendarCard';
 import { DeleteAccountCard } from './DeleteAccount';
 import { ForwardCard } from '../forwarding/ForwardCard';
-import { formatInviteCode, shareMessage } from '../invite/link';
-import { EMAIL_SWITCH_MESSAGE, requestPushPrimer } from '../notify/NotifyHost';
+import { formatInviteCode } from '../invite/link';
+import { useSendInvite } from '../invite/useSendInvite';
+import { EMAIL_SWITCH_MESSAGE } from '../notify/NotifyHost';
 import { forgetThisDevice, turnOnPush } from '../notify/push';
 import { useApp } from '../state/AppState';
 import { Avatar, avatarColor, Button, Card, SectionLabel } from '../ui/components';
 import { color, font } from '../ui/theme';
-import { track } from '../telemetry/track';
 
 /** You tab: who's in the space, inviting the partner, and (demo) switching phones. */
 export function YouScreen() {
   const { snapshot, me, partner, backend, refresh, showToast } = useApp();
   const [invite, setInvite] = useState<string | null>(null);
+  const sender = useSendInvite();
 
   useEffect(() => {
     if (backend instanceof SupabaseBackend && partner && !partner.joinedAt) {
@@ -76,15 +77,10 @@ export function YouScreen() {
               title="Send invite link"
               height={46}
               style={{ flex: 1 }}
+              busy={sender.busy}
               onPress={async () => {
-                let code = invite;
-                if (!code) {
-                  code = await backend.newInvite();
-                  setInvite(code);
-                }
-                const r = await Share.share({ message: shareMessage(code, me.displayName) });
-                if (r.action !== Share.dismissedAction) track('invite_shared', { channel: 'link' });
-                requestPushPrimer();
+                const code = await sender.send(invite);
+                if (code) setInvite(code);
               }}
             />
             <Button
