@@ -176,6 +176,7 @@ export function scoreCase(c: EvalCase, created: EmailEvent[], error: string | nu
     }
   }
   const wantOwners: Owner[] = Array.isArray(c.expect.owner) ? c.expect.owner : [c.expect.owner];
+  // Every event from one email gets the same owner today (one typed note per email), so the first one speaks for all.
   const ownerGot = created.length ? created[0].owner : undefined;
   const ownerRight = created.length ? wantOwners.includes(ownerGot ?? null) : null;
   const text = created.map((e) => `${e.title} ${e.location ?? ''} ${e.note ?? ''}`).join(' ').toLowerCase();

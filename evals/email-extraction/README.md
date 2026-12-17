@@ -5,6 +5,10 @@ real families rely on it. The PRD bar (v0.10) is: 200+ emails, **85%+ of fields
 right**, **under 5% of created commitments with a wrong date**, and under 5%
 created that shouldn't exist.
 
+**The PRD verdict only counts when run with the provider production uses
+(Claude, `--provider claude`).** A Gemini run is a useful, cheap check while
+testing, but it does not pass the PRD gate on its own.
+
 Every email here is **made up** (names, addresses, places). Never add a real
 family's email: on Gemini's free tier Google may keep what is sent.
 

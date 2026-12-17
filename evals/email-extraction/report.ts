@@ -13,6 +13,7 @@ export function report(o: { results: CaseResult[]; cases: EvalCase[]; totals: To
   L.push(`${t.cases} made-up emails, ${t.expectedEvents} events expected, ${t.created} created. Took ${o.minutes.toFixed(1)} minutes.`);
   if (!o.full) L.push('', '_Only part of the set was run, so this does not count against the PRD bar._');
   if (t.errors) L.push('', `**${t.errors} emails could not be read** (AI error). They count as missed.`);
+  if (o.provider !== 'claude') L.push('', `_The PRD verdict applies to the production provider only (Claude). A ${o.provider} run is a useful check, not the PRD gate._`);
   L.push('', '## PRD bar (FR12)', '');
   L.push('| Measure | Result | Bar | |', '|---|---|---|---|');
   L.push(`| Emails in the set | ${t.cases} | ${PRD.minCases}+ | ${mark(t.cases >= PRD.minCases)} |`);
