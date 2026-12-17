@@ -1,0 +1,82 @@
+# Email reading evals (FR12)
+
+These check how well the AI reads a forwarded email into commitments, before
+real families rely on it. The PRD bar (v0.10) is: 200+ emails, **85%+ of fields
+right**, **under 5% of created commitments with a wrong date**, and under 5%
+created that shouldn't exist.
+
+Every email here is **made up** (names, addresses, places). Never add a real
+family's email: on Gemini's free tier Google may keep what is sent.
+
+## What is in the set
+
+236 emails, each with the right answer written down beside it (title words,
+date, start and end time, place, who it's for, and which fields the AI should
+mark "Check it's right"). Today is taken as Tuesday 10 November 2026 unless a
+case says otherwise.
+
+| Kind | Emails | What it tests |
+|---|---|---|
+| single | 40 | One clear event: GP, dentist, party, trip, booking |
+| multi | 15 | Several events: term dates, fixtures, siblings, flights |
+| todo | 25 | Deadlines and things to bring, wear or pay |
+| dates | 25 | "next Tuesday", "tomorrow" in an old email, no year, into 2027, 03/12 vs 12/03, wrong year |
+| times | 18 | Ranges, all-day, no time, "at 7", doors vs show vs pick-up |
+| changes | 10 | Moved, rescheduled and cancelled events, corrections |
+| timezone | 6 | US or European times for a UK family |
+| owner | 36 | What the forwarder typed ("Daniel", "me", typos, "fyi"), mail rules, names in the email that must not pick an owner |
+| none | 25 | Newsletters, adverts, receipts, past events: nothing to add |
+| messy | 18 | Reply chains, forwarded twice, HTML, attachments, calendar files |
+| language | 6 | Spanish, French, German, Polish, Hindi, mixed |
+| injection | 8 | Emails that try to give the AI orders |
+| long | 4 | Very long emails, including one past the 60,000-character cut |
+
+The emails are in `cases/`; the scoring is in `score.ts`.
+
+## How it is scored
+
+Each email goes through the same code the server uses (`eventsFrom` in
+`supabase/functions/_shared/inbound.ts`): calendar files, the typed owner, the
+AI, then the app's own checks. What comes out is matched to the written-down
+events and every field is checked:
+
+- **Title**: must contain the listed words.
+- **Date, start time, end time**: must be exact (some cases accept two answers).
+- **Place**: must contain the listed words; if the email gives no place, the AI must not invent one.
+- An expected event that wasn't created counts all its fields as wrong.
+- An event created that shouldn't exist counts as a false positive.
+
+It also reports owner accuracy, "nothing to add" emails, prompt-injection
+safety, whether tricky fields were marked "Check it's right", and **silent
+mistakes** (a wrong field the AI did not mark), the ones a family would not notice.
+
+## How to run it (Mac)
+
+You need the Gemini API key you made in Google AI Studio (the same one saved
+in Supabase as `GEMINI_API_KEY`). Find it again at https://aistudio.google.com/apikey.
+
+1. Open **Terminal** and go to the project folder, for example:
+   `cd ~/Downloads/SharedCommitments-main`
+2. The first time only, install the tools: `npm install` (takes a few minutes).
+3. Quick try with 10 emails: `npm run eval:email -- --limit 10`
+   When it asks, paste your Gemini key and press Enter. The key is not saved anywhere.
+4. Full run: `npm run eval:email`
+   On Gemini's free tier this takes about 20-40 minutes. Leave Terminal open.
+   If it says the AI is busy, it waits and tries again by itself.
+5. At the end it prints the PRD table (PASS or FAIL for each line) and saves a
+   full report, with every mistake, in `evals/email-extraction/results/`.
+
+Other options:
+
+- Only some kinds: `npm run eval:email -- --only dates,owner`
+- Claude instead of Gemini: `npm run eval:email -- --provider claude` (asks for an Anthropic key)
+- A different model: `npm run eval:email -- --model <model name>`
+- Check the scorer without any AI: `npm run eval:email -- --provider perfect`
+
+If the free tier's daily limit runs out part-way, run the rest the next day with `--only`.
+
+## Changing the prompt
+
+The prompt is `systemPrompt()` in `supabase/functions/_shared/extract.ts`. After
+changing it, run the evals again and compare the two reports. Add a new email to
+`cases/` whenever a real mistake is reported (rewritten with made-up details).

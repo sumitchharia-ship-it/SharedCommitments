@@ -9,7 +9,8 @@
     "ios": "expo start --ios",
     "web": "expo start --web",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "eval:email": "tsx evals/email-extraction/run.ts"
   },
   "dependencies": {
     "@expo-google-fonts/newsreader": "^0.4.1",
@@ -46,6 +47,7 @@
   "devDependencies": {
     "@electric-sql/pglite": "^0.6.1",
     "@types/react": "~19.3.0",
+    "tsx": "^4.23.16",
     "typescript": "~6.0.3",
     "vitest": "^5.1.2"
   }
