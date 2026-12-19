@@ -65,7 +65,7 @@ export const single: EvalCase[] = [
     body: `Reservation confirmed\n\nName: Shah\nGuests: 4\nDate: Saturday, 12 December 2026\nTime: 19:30\n\nThe Olive Tree, 55 Rodley Lane, Leeds\n\nWe hold tables for 15 minutes.`,
   }, [ev(['olive tree|dinner|reservation|table'], '2026-12-12', '19:30', null, ['olive tree', '55 rodley lane', 'leeds'])]),
 
-  mk('single-11', G, 'Hospital outpatient letter (by email)', {
+  mk('single-11', G, 'Hospital outpatient appointment (by email)', {
     from: 'LTHT Appointments <appointments@ltht.example>',
     subject: 'Outpatient appointment: Paediatric Allergy',
     body: `Patient: Leo Shah   NHS no: 000 000 0000\n\nAn appointment has been made for you at:\nPaediatric Allergy Clinic, Clinic 4, Leeds Children's Hospital, Great George Street\n\nDate: 01/12/2026\nTime: 14:00\n\nPlease allow 2 hours for this appointment.`,
