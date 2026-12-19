@@ -24,6 +24,8 @@ export interface ExpectedEvent {
   flag?: AiField[];
   /** Fine to create or to leave out (e.g. "save the date"); not scored either way. */
   optional?: boolean;
+  /** Who this event is for, when one note splits the jobs ("I'll drop off, Daniel pick up"). Overrides expect.owner. */
+  owner?: Owner;
 }
 
 export type Owner = 'me' | 'partner' | null;

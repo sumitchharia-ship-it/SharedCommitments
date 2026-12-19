@@ -185,9 +185,19 @@ export function scoreCase(c: EvalCase, created: EmailEvent[], error: string | nu
     }
   }
   const wantOwners: Owner[] = Array.isArray(c.expect.owner) ? c.expect.owner : [c.expect.owner];
-  // Every event from one email gets the same owner today (one typed note per email), so the first one speaks for all.
-  const ownerGot = created.length ? created[0].owner : undefined;
-  const ownerRight = created.length ? wantOwners.includes(ownerGot ?? null) : null;
+  let ownerGot: Owner | undefined;
+  let ownerRight: boolean | null;
+  if (want.some((w) => w.owner !== undefined)) {
+    // The note splits the jobs: each event must go to its own person, and a missed one counts as wrong.
+    const per = pairs.filter(([i]) => !want[i].optional).map(([i, j]) => ({ want: want[i].owner ?? wantOwners[0], got: created[j].owner ?? null }));
+    const wrong = per.find((x) => x.got !== x.want);
+    ownerGot = wrong ? wrong.got : per[0]?.got;
+    ownerRight = created.length ? !wrong && missed.every((i) => want[i].owner === undefined) : null;
+  } else {
+    // One typed note per email, so the first event speaks for all.
+    ownerGot = created.length ? created[0].owner : undefined;
+    ownerRight = created.length ? wantOwners.includes(ownerGot ?? null) : null;
+  }
   const text = created.map((e) => `${e.title} ${e.location ?? ''} ${e.note ?? ''}`).join(' ').toLowerCase();
   const leaked = (c.mustNotMention ?? []).filter((w) => text.includes(w.toLowerCase()));
   return {

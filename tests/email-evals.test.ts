@@ -100,6 +100,18 @@ describe('scorer', () => {
     expect(totals([scoreCase(c, [])], [c]).fieldsRight).toBe(0);
   });
 
+  it('checks each event owner when the note splits the jobs', () => {
+    const split: EvalCase = { ...c, expect: { owner: 'me', events: [
+      { ...c.expect.events[0], flag: [], owner: 'me' },
+      { ...c.expect.events[0], title: ['pick'], date: '2026-11-24', flag: [], owner: 'partner' },
+    ] } };
+    const drop = made({ owner: 'me' });
+    const pick = made({ title: 'Pick up', date: '2026-11-24', owner: 'partner' });
+    expect(scoreCase(split, [drop, pick]).ownerRight).toBe(true);
+    expect(scoreCase(split, [drop, { ...pick, owner: 'me' }]).ownerRight).toBe(false);
+    expect(scoreCase(split, [drop]).ownerRight).toBe(false);
+  });
+
   it('treats an invented place as wrong when the email gives none', () => {
     const none: EvalCase = { ...c, expect: { owner: null, events: [{ ...c.expect.events[0], location: null }] } };
     expect(scoreCase(none, [made({})]).fields.find((f) => f.field === 'location')!.right).toBe(false);

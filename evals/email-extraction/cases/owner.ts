@@ -89,13 +89,13 @@ const other: EvalCase[] = [
     note: 'Daniel can you do this? I have work',
     owner: 'partner',
   }),
-  mk('owner-26', G, 'Two events, note splits them (owner applies to the whole email: unclear)', {
+  mk('owner-26', G, 'Two events, note splits them: drop-off is Priya, pick-up is Daniel', {
     from: 'Sam Lee <sam.lee@example.com>',
     subject: 'Sleepover',
     body: `Ava's sleepover: drop off Friday 27th Nov from 6pm, pick up Saturday 28th at 10am. 9 Oak Close.`,
-  }, [ev(['sleepover|drop'], '2026-11-27', '18:00', null, ['9 oak close']), ev(['pick'], '2026-11-28', '10:00', null, ['9 oak close'])], {
+  }, [ev(['sleepover|drop'], '2026-11-27', '18:00', null, ['9 oak close'], { owner: 'me' }), ev(['pick'], '2026-11-28', '10:00', null, ['9 oak close'], { owner: 'partner' })], {
     note: "I'll drop off, Daniel pick up",
-    owner: [null],
+    owner: 'me',
   }),
 
   // Names inside the email must never pick the owner.
