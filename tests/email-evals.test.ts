@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { normalizeAiEvents, type EmailEvent } from '../supabase/functions/_shared/extract';
 import { eventsFrom } from '../supabase/functions/_shared/inbound';
 import { CASES } from '../evals/email-extraction/cases';
+import { SETS } from '../evals/email-extraction/sets';
 import { PRD, contextFor, hasWords, perfectAnswer, scoreCase, totals } from '../evals/email-extraction/score';
 import type { EvalCase } from '../evals/email-extraction/types';
 
@@ -42,6 +43,14 @@ describe('eval set', () => {
       expect(e.ideal, c.id).toBeTruthy();
       expect(hasWords(e.ideal!, e.title), `${c.id}: ${e.ideal}`).toBe(true);
     }
+  });
+
+  it('quick20 has 20 real emails covering every kind', () => {
+    const ids = SETS.quick20.map((x) => x.id);
+    expect(new Set(ids).size).toBe(20);
+    const picked = CASES.filter((c) => ids.includes(c.id));
+    expect(picked).toHaveLength(20);
+    expect(new Set(picked.map((c) => c.group))).toEqual(new Set(CASES.map((c) => c.group)));
   });
 
   it('uses only made-up addresses', () => {

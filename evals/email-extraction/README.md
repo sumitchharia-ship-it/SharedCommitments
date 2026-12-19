@@ -72,6 +72,8 @@ in Supabase as `GEMINI_API_KEY`). Find it again at https://aistudio.google.com/a
 
 Other options:
 
+- The 20 hardest emails, one of every kind and a few more (fits Gemini's free tier in a day): `npm run eval:email -- --set quick20`
+
 - Only some kinds: `npm run eval:email -- --only dates,owner`
 - Claude instead of Gemini: `npm run eval:email -- --provider claude` (asks for an Anthropic key)
 - A different model: `npm run eval:email -- --model <model name>`

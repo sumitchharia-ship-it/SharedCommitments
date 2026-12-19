@@ -5,6 +5,7 @@
  *   npm run eval:email                         all emails, Gemini
  *   npm run eval:email -- --only dates,owner   only some groups (or case ids)
  *   npm run eval:email -- --limit 20           a quick first try
+ *   npm run eval:email -- --set quick20        the 20 hardest (fits Gemini's free day)
  *   npm run eval:email -- --from dates-01      carry on from one email (after a daily limit)
  *   npm run eval:email -- --provider claude    Claude instead (needs ANTHROPIC_API_KEY)
  *   npm run eval:email -- --provider perfect   no AI: checks the scorer itself
@@ -20,6 +21,7 @@ import { EVENTS_SCHEMA, systemPrompt, userPrompt, type AiAnswer, type EmailConte
 import { GEMINI_DEFAULT_MODEL, readWithGemini } from '../../supabase/functions/_shared/gemini.ts';
 import { eventsFrom } from '../../supabase/functions/_shared/inbound.ts';
 import { CASES } from './cases.ts';
+import { SETS } from './sets.ts';
 import { report } from './report.ts';
 import { contextFor, perfectAnswer, scoreCase, totals, type CaseResult } from './score.ts';
 import type { EvalCase } from './types.ts';
@@ -107,6 +109,12 @@ async function withRetry<T>(fn: () => Promise<T>): Promise<T> {
 
 async function main() {
   let cases = CASES;
+  const set = arg('set');
+  if (set) {
+    if (!SETS[set]) throw new Error(`No set called ${set} (sets: ${Object.keys(SETS).join(', ')}).`);
+    const ids = new Set(SETS[set].map((x) => x.id));
+    cases = cases.filter((c) => ids.has(c.id));
+  }
   if (only?.length) cases = cases.filter((c) => only.some((o) => c.group === o || c.id === o || c.id.startsWith(`${o}-`)));
   const from = arg('from');
   if (from) {
@@ -172,7 +180,7 @@ async function main() {
   if (stop) throw new Error(`The AI refused the key, so nothing was scored. Check the key and try again.\n  (${stop})`);
 
   const t = totals(results, cases);
-  const md = report({ results, cases, totals: t, provider, model, minutes: (Date.now() - started) / 60000, full: !only?.length && !limit && !from });
+  const md = report({ results, cases, totals: t, provider, model, minutes: (Date.now() - started) / 60000, full: !only?.length && !limit && !from && !set });
   const stamp = new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-');
   const dir = join(HERE, 'results');
   mkdirSync(dir, { recursive: true });
