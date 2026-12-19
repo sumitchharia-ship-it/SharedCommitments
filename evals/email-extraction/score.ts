@@ -189,8 +189,11 @@ export function scoreCase(c: EvalCase, created: EmailEvent[], error: string | nu
   let ownerRight: boolean | null;
   if (want.some((w) => w.owner !== undefined)) {
     // The note splits the jobs: each event must go to its own person, and a missed one counts as wrong.
-    const per = pairs.filter(([i]) => !want[i].optional).map(([i, j]) => ({ want: want[i].owner ?? wantOwners[0], got: created[j].owner ?? null }));
-    const wrong = per.find((x) => x.got !== x.want);
+    const per = pairs.filter(([i]) => !want[i].optional).map(([i, j]) => {
+      const ok: Owner[] = want[i].owner !== undefined ? [want[i].owner as Owner] : wantOwners;
+      return { ok, got: created[j].owner ?? null };
+    });
+    const wrong = per.find((x) => !x.ok.includes(x.got));
     ownerGot = wrong ? wrong.got : per[0]?.got;
     ownerRight = created.length ? !wrong && missed.every((i) => want[i].owner === undefined) : null;
   } else {
