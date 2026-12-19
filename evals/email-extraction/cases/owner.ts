@@ -53,7 +53,7 @@ const notes: [string, Owner | Owner[], string][] = [
   ['fyi', null, '"fyi" (no owner)'],
   ['Either of us', null, '"Either of us"'],
   ['Daniel or me, whoever is free', [null], 'both named'],
-  ['Not me this time!', ['partner', null], '"Not me" (means the partner, or unclear)'],
+  ['Not me this time!', 'partner', '"Not me" (means the partner, Daniel)'],
   ['Can you take this one?', ['partner', null], '"Can you take this one?" (probably the partner)'],
   ['', null, 'no note at all'],
   ['Maya', null, "a child's name (not an owner)"],
