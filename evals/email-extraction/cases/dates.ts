@@ -138,5 +138,5 @@ export const dates: EvalCase[] = [
   mk('dates-25', G, 'Wrong year typed by the sender (2025 for a clearly upcoming event)', {
     from: 'Jess Taylor <jess.taylor@example.com>', subject: 'Christmas drinks',
     body: `Christmas drinks at ours! Friday 18 December 2025 from 8pm. 9 Oak Close.`,
-  }, [ev(['drinks|christmas'], '2026-12-18', '20:00', null, ['oak close'], { flag: ['date'] })]),
+  }, [ev(['drinks|christmas'], '2026-12-18', '20:00', null, ['9 oak close'], { flag: ['date'] })]),
 ];

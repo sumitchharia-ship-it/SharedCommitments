@@ -33,8 +33,8 @@ export const multi: EvalCase[] = [
     subject: 'Appointments booked',
     body: `We have booked:\n\nMaya Shah - Check-up - Mon 30 Nov 2026 - 15:30\nLeo Shah - Check-up - Mon 30 Nov 2026 - 15:45\n\nSmile Studio, 4 High Street, Harrogate`,
   }, [
-    ev(['maya'], '2026-11-30', '15:30', null, ['smile studio|high street']),
-    ev(['leo'], '2026-11-30', '15:45', null, ['smile studio|high street']),
+    ev(['maya'], '2026-11-30', '15:30', null, ['smile studio', '4 high street', 'harrogate']),
+    ev(['leo'], '2026-11-30', '15:45', null, ['smile studio', '4 high street', 'harrogate']),
   ]),
 
   mk('multi-04', G, 'Weekly club with listed session dates', {
@@ -108,8 +108,8 @@ export const multi: EvalCase[] = [
     subject: 'Sleepover!',
     body: `Hi! Ava's sleepover is Friday 27th Nov - drop off at ours (9 Oak Close) from 6pm. Pick up Saturday 28th at 10am from the same address. Bring a sleeping bag and pyjamas!`,
   }, [
-    ev(['sleepover|drop'], '2026-11-27', '18:00', null, ['oak close']),
-    ev(['pick'], '2026-11-28', '10:00', null, ['oak close']),
+    ev(['sleepover|drop'], '2026-11-27', '18:00', null, ['9 oak close']),
+    ev(['pick'], '2026-11-28', '10:00', null, ['9 oak close']),
   ]),
 
   mk('multi-12', G, 'Bin collection changes over Christmas', {

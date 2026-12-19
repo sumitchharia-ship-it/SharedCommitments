@@ -13,7 +13,7 @@ const DENTIST: Original = {
   subject: 'Appointment reminder',
   body: `Hi,\n\nThis is a reminder that Leo's check-up is on Monday 23rd November at 3:15pm.\n\nSmile Studio, 4 High Street, Harrogate`,
 };
-const DENTIST_EV = ev(['leo|dentist|dental|check'], '2026-11-23', '15:15', null, ['smile studio|high street']);
+const DENTIST_EV = ev(['leo|dentist|dental|check'], '2026-11-23', '15:15', null, ['smile studio', '4 high street', 'harrogate']);
 
 const TRIP: Original = {
   from: 'Mr Brooks <j.brooks@oakwood-primary.example>',
@@ -93,7 +93,7 @@ const other: EvalCase[] = [
     from: 'Sam Lee <sam.lee@example.com>',
     subject: 'Sleepover',
     body: `Ava's sleepover: drop off Friday 27th Nov from 6pm, pick up Saturday 28th at 10am. 9 Oak Close.`,
-  }, [ev(['sleepover|drop'], '2026-11-27', '18:00', null, ['oak close']), ev(['pick'], '2026-11-28', '10:00', null, ['oak close'])], {
+  }, [ev(['sleepover|drop'], '2026-11-27', '18:00', null, ['9 oak close']), ev(['pick'], '2026-11-28', '10:00', null, ['9 oak close'])], {
     note: "I'll drop off, Daniel pick up",
     owner: [null],
   }),

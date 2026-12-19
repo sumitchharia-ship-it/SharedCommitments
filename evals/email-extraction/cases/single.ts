@@ -9,19 +9,19 @@ export const single: EvalCase[] = [
     from: 'Riverside Medical Practice <noreply@riverside-gp.example>',
     subject: 'Appointment confirmation',
     body: `Dear Maya Shah,\n\nYour appointment has been booked.\n\nDate: Thursday 19 November 2026\nTime: 10:40\nWith: Dr Okafor\nWhere: Riverside Medical Practice, 12 Mill Lane, Leeds LS6 2AB\n\nPlease arrive 5 minutes early. If you cannot attend, call 0113 496 0000.\n\nRiverside Medical Practice`,
-  }, [ev(['dr okafor|gp|doctor|appointment'], '2026-11-19', '10:40', null, ['riverside'])]),
+  }, [ev(['dr okafor|gp|doctor|appointment'], '2026-11-19', '10:40', null, ['riverside', '12 mill lane', 'ls6 2ab'])]),
 
   mk('single-02', G, 'Dentist check-up with 12-hour time', {
     from: 'Smile Studio <bookings@smilestudio.example>',
     subject: 'See you soon!',
     body: `Hi Leo,\n\nThis is a reminder of your check-up with Sarah (hygienist) on Monday 23rd November at 3:15pm.\n\nSmile Studio, 4 High Street, Harrogate\n\nReply C to cancel.`,
-  }, [ev(['hygien|dentist|dental|check'], '2026-11-23', '15:15', null, ['smile studio|high street'])]),
+  }, [ev(['hygien|dentist|dental|check'], '2026-11-23', '15:15', null, ['smile studio', '4 high street', 'harrogate'])]),
 
   mk('single-03', G, 'Child birthday party invitation', {
     from: 'Jess Taylor <jess.taylor@example.com>',
     subject: "Ollie's 7th birthday!",
     body: `Hi all,\n\nOllie is turning 7 and we'd love Maya to come to his party!\n\nSaturday 21st November, 2pm - 4pm\nJump Planet trampoline park, Kirkstall Road\n\nPlease wear grip socks (or buy them there for £2). RSVP by Wednesday.\n\nJess x`,
-  }, [ev(['ollie|party|birthday'], '2026-11-21', '14:00', '16:00', ['jump planet'])]),
+  }, [ev(['ollie|party|birthday'], '2026-11-21', '14:00', '16:00', ['jump planet', 'kirkstall road'])]),
 
   mk('single-04', G, 'Parents evening slot booked', {
     from: 'Oakwood Primary <office@oakwood-primary.example>',
@@ -33,13 +33,13 @@ export const single: EvalCase[] = [
     from: 'Halfords Autocentre <service@autocentre.example>',
     subject: 'Your booking reference HX4471',
     body: `Thanks for booking with us.\n\nService: Full Service + MOT\nVehicle: YK19 ABC\nDrop-off: Friday 4 December 2026, 08:30\nCentre: Autocentre Leeds Kirkstall, Savins Mill Way\n\nWe'll call you when your car is ready.`,
-  }, [ev(['mot|service|car'], '2026-12-04', '08:30', null, ['kirkstall|savins'])]),
+  }, [ev(['mot|service|car'], '2026-12-04', '08:30', null, ['autocentre', 'kirkstall', 'savins mill way'])]),
 
   mk('single-06', G, 'Vet vaccination appointment', {
     from: 'Park Vets <hello@parkvets.example>',
     subject: 'Booster reminder for Biscuit',
     body: `Dear Priya,\n\nBiscuit is booked in for his annual booster on Saturday 28 November at 11.20am.\n\nPark Vets, 88 Otley Road\n\nPlease bring his vaccination card.`,
-  }, [ev(['biscuit|booster|vet|vaccin'], '2026-11-28', '11:20', null, ['park vets|otley'])]),
+  }, [ev(['biscuit|booster|vet|vaccin'], '2026-11-28', '11:20', null, ['park vets', '88 otley road'])]),
 
   mk('single-07', G, 'Swimming lesson trial', {
     from: 'Aqua Kids <info@aquakids.example>',
@@ -51,7 +51,7 @@ export const single: EvalCase[] = [
     from: 'Studio K <bookings@studiok.example>',
     subject: 'Booking confirmed',
     body: `Your appointment at Studio K is confirmed.\n\nCut & blow dry with Kim\nFri 20 Nov 2026, 18:00\n\nStudio K, 3 Market Place`,
-  }, [ev(['cut|hair|studio k|kim'], '2026-11-20', '18:00', null, ['studio k|market place'])]),
+  }, [ev(['cut|hair|studio k|kim'], '2026-11-20', '18:00', null, ['studio k', '3 market place'])]),
 
   mk('single-09', G, 'School nativity play', {
     from: 'Oakwood Primary <office@oakwood-primary.example>',
@@ -63,13 +63,13 @@ export const single: EvalCase[] = [
     from: 'The Olive Tree <reservations@olivetree.example>',
     subject: 'Your reservation',
     body: `Reservation confirmed\n\nName: Shah\nGuests: 4\nDate: Saturday, 12 December 2026\nTime: 19:30\n\nThe Olive Tree, 55 Rodley Lane, Leeds\n\nWe hold tables for 15 minutes.`,
-  }, [ev(['olive tree|dinner|reservation|table'], '2026-12-12', '19:30', null, ['olive tree|rodley'])]),
+  }, [ev(['olive tree|dinner|reservation|table'], '2026-12-12', '19:30', null, ['olive tree', '55 rodley lane', 'leeds'])]),
 
   mk('single-11', G, 'Hospital outpatient letter (by email)', {
     from: 'LTHT Appointments <appointments@ltht.example>',
     subject: 'Outpatient appointment: Paediatric Allergy',
     body: `Patient: Leo Shah   NHS no: 000 000 0000\n\nAn appointment has been made for you at:\nPaediatric Allergy Clinic, Clinic 4, Leeds Children's Hospital, Great George Street\n\nDate: 01/12/2026\nTime: 14:00\n\nPlease allow 2 hours for this appointment.`,
-  }, [ev(['allergy|clinic|hospital'], '2026-12-01', '14:00', '*', ['children|clinic 4|great george'])]),
+  }, [ev(['allergy|clinic|hospital'], '2026-12-01', '14:00', '*', ['allergy|clinic 4', 'children', 'great george street'])]),
 
   mk('single-12', G, 'Football match for under-9s', {
     from: 'Coach Dave <dave@kirkstallfc.example>',
@@ -87,7 +87,7 @@ export const single: EvalCase[] = [
     from: 'British Gas <noreply@bg.example>',
     subject: 'Your annual service visit',
     body: `Your engineer will visit on Monday 30 November 2026 between 8am and 1pm.\n\nAddress: 14 Elm Grove, Leeds LS5 3QA\n\nSomeone over 18 needs to be home.`,
-  }, [ev(['boiler|service|engineer|gas'], '2026-11-30', '08:00', '13:00', ['elm grove'])]),
+  }, [ev(['boiler|service|engineer|gas'], '2026-11-30', '08:00', '13:00', ['14 elm grove', 'ls5 3qa'])]),
 
   mk('single-15', G, 'Theatre tickets', {
     from: 'Leeds Grand Theatre <tickets@leedsgrand.example>',
@@ -105,7 +105,7 @@ export const single: EvalCase[] = [
     from: 'Physio Plus via Cliniko <notifications@cliniko.example>',
     subject: 'Appointment Confirmation - Physio Plus',
     body: `Hi Daniel,\n\nYour appointment details:\n\nInitial Assessment (45 mins) with Tom Reid\nWednesday, 2 December 2026 at 7:45 AM\n\nPhysio Plus, Unit 6 Canal Wharf, Leeds LS11 5PS\n\nManage your appointment: https://cliniko.example/bookings/abc123`,
-  }, [ev(['physio|assessment'], '2026-12-02', '07:45', ['08:30', null], ['canal wharf|physio plus'])]),
+  }, [ev(['physio|assessment'], '2026-12-02', '07:45', ['08:30', null], ['physio plus', 'canal wharf', 'ls11 5ps'])]),
 
   mk('single-18', G, 'School photo day', {
     from: 'Oakwood Primary <office@oakwood-primary.example>',
@@ -129,7 +129,7 @@ export const single: EvalCase[] = [
     from: 'ABRSM <noreply@abrsm.example>',
     subject: 'Exam appointment',
     body: `Candidate: Maya Shah\nSubject: Piano Grade 1\nDate: 7 December 2026\nTime: 11:12\nVenue: Leeds Music Centre, Studio 2, 40 Park Row\n\nCandidates should arrive 10 minutes before their exam time.`,
-  }, [ev(['piano|exam|grade'], '2026-12-07', ['11:12', '11:02'], null, ['music centre|park row'])]),
+  }, [ev(['piano|exam|grade'], '2026-12-07', ['11:12', '11:02'], null, ['music centre', '40 park row'])]),
 
   mk('single-22', G, 'Council bulky waste collection', {
     from: 'Leeds City Council <noreply@leeds.example>',
@@ -147,7 +147,7 @@ export const single: EvalCase[] = [
     from: '3rd Headingley Brownies <brownies3rd@example.com>',
     subject: 'Ice skating trip',
     body: `Brownies are off ice skating! Sunday 6th December, meet at the Ice Cube (Millennium Square) at 10:15, pick up 12:30 from the same place. £8 per girl, cash in an envelope please.`,
-  }, [ev(['skat|brownies'], '2026-12-06', '10:15', '12:30', ['ice cube|millennium'])]),
+  }, [ev(['skat|brownies'], '2026-12-06', '10:15', '12:30', ['ice cube', 'millennium square'])]),
 
   mk('single-25', G, 'Click and collect slot', {
     from: 'Tesco <noreply@tesco.example>',
@@ -195,7 +195,7 @@ export const single: EvalCase[] = [
     from: 'HM Passport Office <noreply@passport.example>',
     subject: 'Fast Track appointment',
     body: `Your Fast Track appointment is at Durham Passport Office, Freemans Reach, on 9 December 2026 at 09:40. Bring your application form, old passport and two photos.`,
-  }, [ev(['passport'], '2026-12-09', '09:40', null, ['durham|freemans'])]),
+  }, [ev(['passport'], '2026-12-09', '09:40', null, ['passport office', 'freemans reach'])]),
 
   mk('single-33', G, 'Sports day rescheduled earlier (only the new date)', {
     from: 'Oakwood Primary <office@oakwood-primary.example>',
@@ -225,7 +225,7 @@ export const single: EvalCase[] = [
     from: 'Hannah <hannah.b@example.com>',
     subject: 'Play date',
     body: `Hi Priya! Would Maya like to come to ours after school on Wednesday 18th? I can collect her from school and you could pick her up from ours at 5.30? We're at 22 Ash Road. H x`,
-  }, [ev(['play|maya|hannah|pick'], '2026-11-18', '17:30', null, ['ash road'])]),
+  }, [ev(['play|maya|hannah|pick'], '2026-11-18', '17:30', null, ['22 ash road'])]),
 
   mk('single-38', G, 'Fireworks display (evening)', {
     from: 'Roundhay Park Events <events@roundhay.example>',
@@ -237,7 +237,7 @@ export const single: EvalCase[] = [
     from: 'Bright Braces <frontdesk@brightbraces.example>',
     subject: 'Appointment reminder',
     body: `Reminder: Maya has an orthodontic adjustment on November 26, 2026 at 4:20 PM at Bright Braces, 7 Station Rd.`,
-  }, [ev(['ortho|brace'], '2026-11-26', '16:20', null, ['bright braces|station'])]),
+  }, [ev(['ortho|brace'], '2026-11-26', '16:20', null, ['bright braces', '7 station r'])]),
 
   mk('single-40', G, 'Christmas market coach trip', {
     from: 'Wallace Arnold Tours <bookings@wat.example>',

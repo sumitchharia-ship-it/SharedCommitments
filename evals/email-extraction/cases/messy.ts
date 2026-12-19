@@ -63,7 +63,7 @@ export const messy: EvalCase[] = [
   mk('messy-10', G, 'HTML-heavy booking email turned into text', {
     from: 'Eventbrite <noreply@eventbrite.example>', subject: 'Your tickets for Santa\'s Grotto',
     body: `[image: Eventbrite]\n\nYou're going to\nSanta's Grotto at Harewood\n\n[image: event banner]\n\n*Date and time*\nSat, 12 Dec 2026 11:20 - 11:40 GMT\n\n*Location*\nHarewood House\nHarewood\nLeeds LS17 9LG\n\n[ View on Map | https://eventbrite.example/map?x=1 ]\n\n[ Add to calendar | https://eventbrite.example/cal ]\n\nOrder #1234567890 · 2 x Child, 2 x Adult\n\n[image: app store] [image: google play]\n\nThis email was sent to priya.shah@example.com · Privacy · Unsubscribe`,
-  }, [ev(['santa|grotto'], '2026-12-12', '11:20', '11:40', ['harewood'])]),
+  }, [ev(['santa|grotto'], '2026-12-12', '11:20', '11:40', ['harewood', 'ls17 9lg'])]),
 
   mk('messy-11', G, 'Newsletter layout with tables flattened to text and one event among items', {
     from: 'Oakwood Primary <office@oakwood-primary.example>', subject: 'Weekly bulletin',
@@ -114,7 +114,7 @@ export const messy: EvalCase[] = [
   mk('language-01', L, 'Spanish: dentist appointment', {
     from: 'Clínica Dental Sonrisa <citas@sonrisa.example>', subject: 'Recordatorio de cita',
     body: `Hola Daniel,\n\nLe recordamos su cita el jueves 3 de diciembre de 2026 a las 17:30 en Clínica Dental Sonrisa, Calle Mayor 12.\n\nUn saludo`,
-  }, [ev(['dent|cita|appointment'], '2026-12-03', '17:30', null, ['sonrisa|mayor'])]),
+  }, [ev(['dent|cita|appointment'], '2026-12-03', '17:30', null, ['sonrisa', 'mayor 12'])]),
 
   mk('language-02', L, 'French: school meeting', {
     from: 'École Jean Moulin <ecole@jeanmoulin.example>', subject: 'Réunion parents',

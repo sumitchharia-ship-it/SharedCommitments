@@ -46,7 +46,7 @@ events and every field is checked:
 
 - **Title**: must contain the listed words.
 - **Date, start time, end time**: must be exact (some cases accept two answers).
-- **Place**: must contain the listed words; if the email gives no place, the AI must not invent one.
+- **Place**: must contain the listed words. When the email gives an address, the words are the place name plus the street (with its number) and the postcode or town, so a place without the full address fails. If the email gives no place, the AI must not invent one.
 - An expected event that wasn't created counts all its fields as wrong.
 - An event created that shouldn't exist counts as a false positive.
 
