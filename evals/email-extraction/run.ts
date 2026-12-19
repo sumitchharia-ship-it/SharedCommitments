@@ -5,6 +5,7 @@
  *   npm run eval:email                         all emails, Gemini
  *   npm run eval:email -- --only dates,owner   only some groups (or case ids)
  *   npm run eval:email -- --limit 20           a quick first try
+ *   npm run eval:email -- --from dates-01      carry on from one email (after a daily limit)
  *   npm run eval:email -- --provider claude    Claude instead (needs ANTHROPIC_API_KEY)
  *   npm run eval:email -- --provider perfect   no AI: checks the scorer itself
  *
@@ -93,6 +94,8 @@ async function withRetry<T>(fn: () => Promise<T>): Promise<T> {
       return await fn();
     } catch (e) {
       const msg = String((e as Error)?.message ?? e);
+      // A daily allowance that has run out won't come back by waiting a minute.
+      if (/per ?day|PerDay|daily/i.test(msg)) throw new Error(`daily_limit: ${msg}`);
       const busy = /\b(429|500|502|503|504|529)\b|RESOURCE_EXHAUSTED|UNAVAILABLE|overloaded|fetch failed/i.test(msg);
       if (!busy || attempt >= 6) throw e;
       const wait = Math.min(120_000, 10_000 * 2 ** attempt);
@@ -105,6 +108,12 @@ async function withRetry<T>(fn: () => Promise<T>): Promise<T> {
 async function main() {
   let cases = CASES;
   if (only?.length) cases = cases.filter((c) => only.some((o) => c.group === o || c.id === o || c.id.startsWith(`${o}-`)));
+  const from = arg('from');
+  if (from) {
+    const i = cases.findIndex((c) => c.id === from);
+    if (i < 0) throw new Error(`No email with id ${from}.`);
+    cases = cases.slice(i);
+  }
   if (limit > 0) cases = cases.slice(0, limit);
   if (!cases.length) throw new Error('No emails match --only.');
 
@@ -137,6 +146,10 @@ async function main() {
         const msg = String((e as Error)?.message ?? e).slice(0, 300);
         // A bad key fails every email the same way: stop instead of running them all.
         if (/API key not valid|invalid x-api-key|\b401\b|\b403\b|UNAUTHENTICATED|PERMISSION_DENIED|ai_no_key/i.test(msg)) fatal = msg;
+        if (msg.startsWith('daily_limit')) {
+          fatal = `The AI's free daily allowance ran out after ${done} emails (it resets at midnight US Pacific time). ` +
+            `Continue tomorrow with: npm run eval:email -- --from ${c.id}`;
+        }
         results[i] = scoreCase(c, [], msg, Date.now() - t0);
       }
       done++;
@@ -146,10 +159,17 @@ async function main() {
     }
   }
   await Promise.all(Array.from({ length: Math.min(concurrency, cases.length) }, worker));
-  if (fatal) throw new Error(`The AI refused the key, so nothing was scored. Check the key and try again.\n  (${fatal})`);
+  const stop = fatal as string | null; // set inside the workers
+  if (stop?.startsWith('The AI\'s free daily')) {
+    const got = results.filter((r) => r && !r.error?.startsWith('daily_limit'));
+    const part = cases.filter((c) => got.some((r) => r.id === c.id));
+    if (got.length) console.log(report({ results: got, cases: part, totals: totals(got, part), provider, model, minutes: (Date.now() - started) / 60000, full: false }).split('\n## Every mistake')[0]);
+    throw new Error(stop);
+  }
+  if (stop) throw new Error(`The AI refused the key, so nothing was scored. Check the key and try again.\n  (${stop})`);
 
   const t = totals(results, cases);
-  const md = report({ results, cases, totals: t, provider, model, minutes: (Date.now() - started) / 60000, full: !only?.length && !limit });
+  const md = report({ results, cases, totals: t, provider, model, minutes: (Date.now() - started) / 60000, full: !only?.length && !limit && !from });
   const stamp = new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-');
   const dir = join(HERE, 'results');
   mkdirSync(dir, { recursive: true });

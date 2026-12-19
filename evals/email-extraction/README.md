@@ -77,7 +77,12 @@ Other options:
 - A different model: `npm run eval:email -- --model <model name>`
 - Check the scorer without any AI: `npm run eval:email -- --provider perfect`
 
-If the free tier's daily limit runs out part-way, run the rest the next day with `--only`.
+**Free tier limits.** Gemini's free tier is a daily number of requests, not
+credits. For gemini-3.6-flash it is about 20 emails a day (Google shows the exact
+number in AI Studio), so the full set of 236 needs billing turned on (about
+US$2-3 a run at December 2026 prices) or about 12 days. If the daily allowance
+runs out, the run stops, shows the part it did, and prints the command to carry
+on the next day (`--from <email id>`).
 
 ## Changing the prompt
 
