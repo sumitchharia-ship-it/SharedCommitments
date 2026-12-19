@@ -123,6 +123,8 @@ export function matchEvents(want: ExpectedEvent[], got: EmailEvent[]): { pairs: 
 // ---------------------------------------------------------------------------
 // One case
 
+const titleWant = (w: ExpectedEvent) => `${w.ideal ? `${w.ideal} (needs: ` : '('}${w.title.map((x) => x.replace(/\|/g, ' or ')).join(' + ')})`;
+
 export interface FieldResult {
   event: number; // index in expect.events
   field: AiField;
@@ -172,14 +174,14 @@ export function scoreCase(c: EvalCase, created: EmailEvent[], error: string | nu
       if (f === 'date' && !right) wrongDate++;
       fields.push({
         event: i, field: f, right, flagged: !!g.flags[f], shouldFlag: !!w.flag?.includes(f),
-        want: f === 'title' ? w.title.join(' + ') : w[f], got: g[f],
+        want: f === 'title' ? titleWant(w) : w[f], got: g[f],
       });
     }
   }
   for (const i of missed) {
     const w = want[i];
     for (const f of scoredFields(w)) {
-      fields.push({ event: i, field: f, right: false, flagged: false, shouldFlag: !!w.flag?.includes(f), want: f === 'title' ? w.title.join(' + ') : w[f], got: '(not created)' });
+      fields.push({ event: i, field: f, right: false, flagged: false, shouldFlag: !!w.flag?.includes(f), want: f === 'title' ? titleWant(w) : w[f], got: '(not created)' });
     }
   }
   const wantOwners: Owner[] = Array.isArray(c.expect.owner) ? c.expect.owner : [c.expect.owner];
@@ -300,7 +302,7 @@ export function perfectAnswer(c: EvalCase): AiAnswer {
     events: c.expect.events
       .filter((e) => e.date !== '*')
       .map((e) => ({
-        title: e.title.map((w) => w.split('|')[0]).join(' '),
+        title: e.ideal ?? e.title.map((w) => w.split('|')[0]).join(' '),
         date: first(e.date, ''),
         start_time: first(e.start_time, null),
         end_time: first(e.end_time, null),

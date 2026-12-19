@@ -13,6 +13,8 @@ export interface ExpectedEvent {
    * alternatives with "|", e.g. ["dentist|dental", "maya"].
    */
   title: string[];
+  /** The title a careful person would write (shown in reports; titles.ts). */
+  ideal?: string;
   date: Expect<string>; // YYYY-MM-DD
   start_time: Expect<string | null>; // HH:MM, 24-hour
   end_time: Expect<string | null>;

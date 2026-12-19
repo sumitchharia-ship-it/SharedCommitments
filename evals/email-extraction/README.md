@@ -44,7 +44,7 @@ Each email goes through the same code the server uses (`eventsFrom` in
 AI, then the app's own checks. What comes out is matched to the written-down
 events and every field is checked:
 
-- **Title**: must contain the listed words.
+- **Title**: each event has an ideal title (in `titles.ts`) and the words a title must contain: what it is plus who or which one ("parents' evening" plus "Maya" or "Mrs Patel"). Wording can differ, but a vague title like "Parent" fails.
 - **Date, start time, end time**: must be exact (some cases accept two answers).
 - **Place**: must contain the listed words. When the email gives an address, the words are the place name plus the street (with its number) and the postcode or town, so a place without the full address fails. If the email gives no place, the AI must not invent one.
 - An expected event that wasn't created counts all its fields as wrong.

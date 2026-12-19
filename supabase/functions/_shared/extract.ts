@@ -310,6 +310,8 @@ export function systemPrompt(): string {
     '',
     'For each commitment:',
     '- title: short and specific, as they would write it ("Year 3 trip to the Science Museum"), max 80 characters.',
+    '  Say what it is and, when the email names who it is for (a child, a pet, one of them), whose it is:',
+    '  "Maya\'s parents\' evening with Mrs Patel", "Biscuit\'s booster at the vet".',
     '- date: YYYY-MM-DD. Work out relative dates ("next Friday") from the date the email was sent if given, else from today.',
     '- start_time / end_time: 24-hour HH:MM, or null if the email gives no time. Use the time the family must be',
     '  there (drop-off, arrival, appointment), not the time something else happens.',

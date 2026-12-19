@@ -37,6 +37,13 @@ describe('eval set', () => {
     }
   });
 
+  it('gives every event an ideal title that has its own required words', () => {
+    for (const c of CASES) for (const e of c.expect.events) {
+      expect(e.ideal, c.id).toBeTruthy();
+      expect(hasWords(e.ideal!, e.title), `${c.id}: ${e.ideal}`).toBe(true);
+    }
+  });
+
   it('uses only made-up addresses', () => {
     for (const c of CASES) {
       const addresses = c.text.match(/[\w.+-]+@[\w-]+(\.[\w-]+)+/g) ?? [];
