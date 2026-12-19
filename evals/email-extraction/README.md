@@ -83,8 +83,9 @@ Other options:
 credits. For gemini-3.6-flash it is about 20 emails a day (Google shows the exact
 number in AI Studio), so the full set of 236 needs billing turned on (about
 US$2-3 a run at December 2026 prices) or about 12 days. If the daily allowance
-runs out, the run stops, shows the part it did, and prints the command to carry
-on the next day (`--from <email id>`). Runs split over several days don't add up
+runs out, the run stops, saves a report of the part it did (every mistake
+included) in `results/`, and prints the command to carry on the next day (it
+keeps your `--set` or `--only` choice and adds `--from <email id>`). Runs split over several days don't add up
 to one report against the PRD bar: that needs all emails in one run.
 
 ## Changing the prompt

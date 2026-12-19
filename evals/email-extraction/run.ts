@@ -107,6 +107,17 @@ async function withRetry<T>(fn: () => Promise<T>): Promise<T> {
   }
 }
 
+/** Write the report (and the raw results) to results/, and return the path without its extension. */
+function save(md: string, data: object): string {
+  const stamp = new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-');
+  const dir = join(HERE, 'results');
+  mkdirSync(dir, { recursive: true });
+  const base = join(dir, `${stamp}-${provider}`);
+  writeFileSync(`${base}.md`, md);
+  writeFileSync(`${base}.json`, JSON.stringify(data, null, 2));
+  return base;
+}
+
 async function main() {
   let cases = CASES;
   const set = arg('set');
@@ -170,10 +181,24 @@ async function main() {
     // The first email without an answer (with 2 at a time, a later one can fail first).
     const next = cases.find((_, i) => !results[i] || results[i].error?.startsWith('daily_limit'));
     const part = cases.filter((c) => got.some((r) => r.id === c.id));
-    if (got.length) console.log(report({ results: got, cases: part, totals: totals(got, part), provider, model, minutes: (Date.now() - started) / 60000, full: false }).split('\n## Every mistake')[0]);
+    if (got.length) {
+      // Save what was done, mistakes included, so a stopped run is not lost.
+      const md = report({ results: got, cases: part, totals: totals(got, part), provider, model, minutes: (Date.now() - started) / 60000, full: false });
+      const base = save(md, { provider, model, partial: true, results: got });
+      console.log(md.split('\n## Every mistake')[0]);
+      console.log(`Report with every mistake: ${base}.md\n`);
+    }
+    // Same choices as this run, carrying on from the first email without an answer.
+    const again = [
+      set ? `--set ${set}` : '',
+      only?.length ? `--only ${only.join(',')}` : '',
+      arg('provider') ? `--provider ${provider}` : '',
+      arg('model') ? `--model ${model}` : '',
+      `--from ${next?.id}`,
+    ].filter(Boolean).join(' ');
     throw new Error(
       `${stop} after ${got.length} emails (it resets at midnight US Pacific time). ` +
-        `Continue tomorrow with: npm run eval:email -- --from ${next?.id}\n` +
+        `Continue tomorrow with: npm run eval:email -- ${again}\n` +
         '  Runs split over days do not add up to one PRD report: a counting run needs all emails in one go (billing on).',
     );
   }
@@ -181,12 +206,7 @@ async function main() {
 
   const t = totals(results, cases);
   const md = report({ results, cases, totals: t, provider, model, minutes: (Date.now() - started) / 60000, full: !only?.length && !limit && !from && !set });
-  const stamp = new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-');
-  const dir = join(HERE, 'results');
-  mkdirSync(dir, { recursive: true });
-  const base = join(dir, `${stamp}-${provider}`);
-  writeFileSync(`${base}.md`, md);
-  writeFileSync(`${base}.json`, JSON.stringify({ provider, model, totals: t, results }, null, 2));
+  const base = save(md, { provider, model, totals: t, results });
   console.log(`\n${md.split('\n## Every mistake')[0]}`);
   console.log(`Full report: ${base}.md\n`);
 }
