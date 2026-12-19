@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { normalizeAiEvents, type EmailEvent } from '../supabase/functions/_shared/extract';
 import { eventsFrom } from '../supabase/functions/_shared/inbound';
 import { CASES } from '../evals/email-extraction/cases';
-import { PRD, contextFor, perfectAnswer, scoreCase, totals } from '../evals/email-extraction/score';
+import { PRD, contextFor, hasWords, perfectAnswer, scoreCase, totals } from '../evals/email-extraction/score';
 import type { EvalCase } from '../evals/email-extraction/types';
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -91,5 +91,12 @@ describe('scorer', () => {
 
   it('keeps the app checks in the loop (past dates are dropped before scoring)', () => {
     expect(normalizeAiEvents({ events: [{ title: 'x', date: '2026-11-01', unsure: [] }] }, { today: '2026-11-10' })).toEqual([]);
+  });
+
+  it('reads "4 High St" as "4 High Street" and ignores the space in a postcode', () => {
+    expect(hasWords('Smile Studio, 4 High St., Harrogate', ['4 high street'])).toBe(true);
+    expect(hasWords('Harewood House, Leeds LS179LG', ['ls17 9lg'])).toBe(true);
+    expect(hasWords('7 Station Rd', ['7 station road'])).toBe(true);
+    expect(hasWords('St Mary\'s Church', ['street mary'])).toBe(true); // harmless: both sides fold the same
   });
 });

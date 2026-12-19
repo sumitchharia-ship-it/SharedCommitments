@@ -237,7 +237,7 @@ export const single: EvalCase[] = [
     from: 'Bright Braces <frontdesk@brightbraces.example>',
     subject: 'Appointment reminder',
     body: `Reminder: Maya has an orthodontic adjustment on November 26, 2026 at 4:20 PM at Bright Braces, 7 Station Rd.`,
-  }, [ev(['ortho|brace'], '2026-11-26', '16:20', null, ['bright braces', '7 station r'])]),
+  }, [ev(['ortho|brace'], '2026-11-26', '16:20', null, ['bright braces', '7 station road'])]),
 
   mk('single-40', G, 'Christmas market coach trip', {
     from: 'Wallace Arnold Tours <bookings@wat.example>',

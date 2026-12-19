@@ -31,7 +31,14 @@ export function contextFor(c: EvalCase): EmailContext {
 // ---------------------------------------------------------------------------
 // Field checks
 
-const fold = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+/** Lower case, no accents, common street abbreviations spelled out, no space inside UK postcodes. */
+const fold = (s: string) =>
+  s
+    .normalize('NFD')
+    .replace(/\p{M}/gu, '')
+    .toLowerCase()
+    .replace(/\b(st|rd|ln|ave|sq)\b\.?/g, (m) => ({ st: 'street', rd: 'road', ln: 'lane', ave: 'avenue', sq: 'square' })[m.replace('.', '')]!)
+    .replace(/\b([a-z]{1,2}\d[a-z\d]?)\s*(\d[a-z]{2})\b/g, '$1$2');
 
 /** Every entry must appear; "a|b" means a or b. */
 export function hasWords(text: string | null, words: string[]): boolean {
