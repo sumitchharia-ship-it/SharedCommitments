@@ -146,10 +146,7 @@ async function main() {
         const msg = String((e as Error)?.message ?? e).slice(0, 300);
         // A bad key fails every email the same way: stop instead of running them all.
         if (/API key not valid|invalid x-api-key|\b401\b|\b403\b|UNAUTHENTICATED|PERMISSION_DENIED|ai_no_key/i.test(msg)) fatal = msg;
-        if (msg.startsWith('daily_limit')) {
-          fatal = `The AI's free daily allowance ran out after ${done} emails (it resets at midnight US Pacific time). ` +
-            `Continue tomorrow with: npm run eval:email -- --from ${c.id}`;
-        }
+        if (msg.startsWith('daily_limit')) fatal = "The AI's free daily allowance ran out";
         results[i] = scoreCase(c, [], msg, Date.now() - t0);
       }
       done++;
@@ -162,9 +159,15 @@ async function main() {
   const stop = fatal as string | null; // set inside the workers
   if (stop?.startsWith('The AI\'s free daily')) {
     const got = results.filter((r) => r && !r.error?.startsWith('daily_limit'));
+    // The first email without an answer (with 2 at a time, a later one can fail first).
+    const next = cases.find((_, i) => !results[i] || results[i].error?.startsWith('daily_limit'));
     const part = cases.filter((c) => got.some((r) => r.id === c.id));
     if (got.length) console.log(report({ results: got, cases: part, totals: totals(got, part), provider, model, minutes: (Date.now() - started) / 60000, full: false }).split('\n## Every mistake')[0]);
-    throw new Error(stop);
+    throw new Error(
+      `${stop} after ${got.length} emails (it resets at midnight US Pacific time). ` +
+        `Continue tomorrow with: npm run eval:email -- --from ${next?.id}\n` +
+        '  Runs split over days do not add up to one PRD report: a counting run needs all emails in one go (billing on).',
+    );
   }
   if (stop) throw new Error(`The AI refused the key, so nothing was scored. Check the key and try again.\n  (${stop})`);
 
