@@ -8,3 +8,4 @@ web-build/
 .DS_Store
 ios/
 android/
+evals/email-extraction/results/
