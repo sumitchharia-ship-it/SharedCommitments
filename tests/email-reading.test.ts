@@ -137,9 +137,20 @@ describe('owner typed above the forwarded email', () => {
     expect(got.map((e) => e.owner)).toEqual(['partner', 'partner']);
   });
 
-  it('never takes an owner from the email when the forwarder typed no note', async () => {
+  it('never takes an owner from the forwarded part when the forwarder typed no note', async () => {
     const got = await read(two(['me', 'partner'], 'partner'), 'From: School\nDaniel will collect. Priya drops off.');
     expect(got.map((e) => e.owner)).toEqual([null, null]);
+  });
+
+  it('keeps the owner of an email the person wrote themselves (no forwarding header)', async () => {
+    const one = { ...two(['same', 'same'], 'partner'), events: two(['same', 'same']).events!.slice(0, 1) };
+    expect((await read(one, 'Daniel: Leo dentist Tue 3pm')).map((e) => e.owner)).toEqual(['partner']);
+  });
+
+  it("keeps the AI's owner when the mail app's forwarding header is one we don't know", async () => {
+    const one = { ...two(['same', 'same'], 'partner'), events: two(['same', 'same']).events!.slice(0, 1) };
+    const got = await read(one, 'Can you take this one?\n\n=== Weitergeleitete Nachricht ===\nVon: School\nTrip on Friday');
+    expect(got.map((e) => e.owner)).toEqual(['partner']);
   });
 });
 

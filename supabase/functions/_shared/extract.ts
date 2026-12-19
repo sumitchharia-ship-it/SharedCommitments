@@ -134,14 +134,20 @@ const FORWARD_MARKERS = [
   /^on .{4,80} wrote:$/im,
 ];
 
-/** The forwarder's own lines, above the forwarded email. */
-export function forwarderNote(text: string): string {
-  let cut = text.length;
+/** Where the forwarded email starts, or -1 if there is no forwarding header (the person wrote it all). */
+export function forwardStart(text: string): number {
+  let cut = -1;
   for (const re of FORWARD_MARKERS) {
     const m = re.exec(text);
-    if (m && m.index < cut) cut = m.index;
+    if (m && (cut < 0 || m.index < cut)) cut = m.index;
   }
-  return cut === text.length ? '' : text.slice(0, cut).trim();
+  return cut;
+}
+
+/** The forwarder's own lines, above the forwarded email. */
+export function forwarderNote(text: string): string {
+  const cut = forwardStart(text);
+  return cut < 0 ? '' : text.slice(0, cut).trim();
 }
 
 const NEGATIONS = new Set([

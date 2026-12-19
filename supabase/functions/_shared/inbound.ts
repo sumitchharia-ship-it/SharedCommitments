@@ -7,6 +7,7 @@ import {
   gmailConfirmationCode,
   normalizeAiEvents,
   forwarderNote,
+  forwardStart,
   ownerHint,
   parseIcs,
   tokenFromAddress,
@@ -127,8 +128,11 @@ export async function eventsFrom(deps: InboundDeps, email: ForwardedEmail, ctx: 
   if (fromIcs.length) return fromIcs.map((e) => ({ ...e, owner: typedOwner }));
   const answer = await deps.readWithAi(email, ctx);
   const events = normalizeAiEvents(answer, ctx);
-  // Only the forwarder's own note can pick an owner: with no note, nothing the email says can.
-  if (email.autoForwarded || !forwarderNote(email.text)) return events.map((e) => ({ ...e, owner: null }));
+  // Only the forwarder's own words can pick an owner. A forwarded email with no note above it gets none, so
+  // nothing in the forwarded part can choose one. With no forwarding header at all, the person wrote the
+  // whole email ("Daniel: Leo dentist Tue 3pm"), so the AI's reading of it stands.
+  const forwarded = forwardStart(email.text) >= 0;
+  if (email.autoForwarded || (forwarded && !forwarderNote(email.text))) return events.map((e) => ({ ...e, owner: null }));
   // A note that splits the jobs ("I'll drop off, Daniel pick up") gives each event its own owner.
   const split = new Set(events.map((e) => e.owner).filter(Boolean)).size > 1;
   return events.map((e) => ({ ...e, owner: split ? e.owner : (typedOwner ?? e.owner) }));
