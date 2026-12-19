@@ -12,7 +12,7 @@ import {
   type AiAnswer,
   type EmailContext,
 } from '../supabase/functions/_shared/extract';
-import { readWaiting, receiveEmail, type InboundDeps, type ReceivedEmail } from '../supabase/functions/_shared/inbound';
+import { eventsFrom, readWaiting, receiveEmail, type InboundDeps, type ReceivedEmail } from '../supabase/functions/_shared/inbound';
 import { newDatabase, rpc, signIn, USERS } from './drivers';
 
 const CTX: EmailContext = {
@@ -100,8 +100,57 @@ describe('owner typed above the forwarded email', () => {
     expect(ownerHint(fwd("I'll do this one - me"), CTX)).toBe('me');
     expect(ownerHint(fwd('Grandma'), CTX)).toBeNull();
     expect(ownerHint(fwd('me or Daniel?'), CTX)).toBeNull();
+    // A word check would flip these, so the AI reads them instead.
+    expect(ownerHint(fwd('Not me this time!'), CTX)).toBeNull();
+    expect(ownerHint(fwd("Can't do this one, Daniel?"), CTX)).toBeNull();
+    expect(ownerHint(fwd('not Daniel'), CTX)).toBeNull();
     expect(ownerHint('From: School\nDaniel should go', CTX)).toBeNull(); // no note of the forwarder's own
     expect(ownerHint('Begin forwarded message:\n\nFrom: x', CTX)).toBeNull();
+  });
+
+  const two = (owners: [string, string], owner_instruction = 'unclear'): AiAnswer => ({
+    owner_instruction,
+    events: owners.map((owner, i) => ({
+      title: i ? 'Pick up from sleepover' : 'Drop off at sleepover', date: `2026-11-2${7 + i}`, start_time: '10:00',
+      end_time: null, location: null, details: null, owner, unsure: [],
+    })),
+  });
+  const read = (answer: AiAnswer, text: string) =>
+    eventsFrom(
+      { rpc: async () => { throw new Error('no database'); }, readWithAi: async () => answer } as unknown as InboundDeps,
+      { from: 'p@example.com', to: [], subject: 'Sleepover', text, calendars: [] },
+      CTX,
+    );
+
+  it('lets the AI read a note the word check cannot ("Not me")', async () => {
+    const got = await read({ ...two(['same', 'same'], 'partner'), events: two(['same', 'same']).events!.slice(0, 1) }, fwd('Not me this time!'));
+    expect(got.map((e) => e.owner)).toEqual(['partner']);
+  });
+
+  it('gives each event its own owner when the note splits the jobs', async () => {
+    const got = await read(two(['me', 'partner']), fwd("I'll drop off, Daniel pick up"));
+    expect(got.map((e) => e.owner)).toEqual(['me', 'partner']);
+  });
+
+  it('ignores per-event owners that do not split the jobs, and keeps the typed name', async () => {
+    const got = await read(two(['me', 'same'], 'me'), fwd('Daniel'));
+    expect(got.map((e) => e.owner)).toEqual(['partner', 'partner']);
+  });
+
+  it('never takes an owner from the forwarded part when the forwarder typed no note', async () => {
+    const got = await read(two(['me', 'partner'], 'partner'), 'From: School\nDaniel will collect. Priya drops off.');
+    expect(got.map((e) => e.owner)).toEqual([null, null]);
+  });
+
+  it('keeps the owner of an email the person wrote themselves (no forwarding header)', async () => {
+    const one = { ...two(['same', 'same'], 'partner'), events: two(['same', 'same']).events!.slice(0, 1) };
+    expect((await read(one, 'Daniel: Leo dentist Tue 3pm')).map((e) => e.owner)).toEqual(['partner']);
+  });
+
+  it("keeps the AI's owner when the mail app's forwarding header is one we don't know", async () => {
+    const one = { ...two(['same', 'same'], 'partner'), events: two(['same', 'same']).events!.slice(0, 1) };
+    const got = await read(one, 'Can you take this one?\n\n=== Weitergeleitete Nachricht ===\nVon: School\nTrip on Friday');
+    expect(got.map((e) => e.owner)).toEqual(['partner']);
   });
 });
 
