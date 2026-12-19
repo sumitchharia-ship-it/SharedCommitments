@@ -321,6 +321,7 @@ export function perfectAnswer(c: EvalCase): AiAnswer {
         end_time: first(e.end_time, null),
         location: e.location === '*' || e.location === null ? null : e.location.map((w) => w.split('|')[0]).join(' '),
         details: null,
+        owner: e.owner ?? 'same',
         unsure: (e.flag ?? []).map((field) => ({ field, reason: 'low_confidence', sentence: '', alternatives: [] })),
       })),
   };

@@ -6,6 +6,7 @@
 import {
   gmailConfirmationCode,
   normalizeAiEvents,
+  forwarderNote,
   ownerHint,
   parseIcs,
   tokenFromAddress,
@@ -125,10 +126,12 @@ export async function eventsFrom(deps: InboundDeps, email: ForwardedEmail, ctx: 
   const fromIcs = email.calendars.flatMap((c) => parseIcs(c, ctx)).filter((e) => e.date >= ctx.today);
   if (fromIcs.length) return fromIcs.map((e) => ({ ...e, owner: typedOwner }));
   const answer = await deps.readWithAi(email, ctx);
-  return normalizeAiEvents(answer, ctx).map((e) => ({
-    ...e,
-    owner: email.autoForwarded ? null : (typedOwner ?? e.owner),
-  }));
+  const events = normalizeAiEvents(answer, ctx);
+  // Only the forwarder's own note can pick an owner: with no note, nothing the email says can.
+  if (email.autoForwarded || !forwarderNote(email.text)) return events.map((e) => ({ ...e, owner: null }));
+  // A note that splits the jobs ("I'll drop off, Daniel pick up") gives each event its own owner.
+  const split = new Set(events.map((e) => e.owner).filter(Boolean)).size > 1;
+  return events.map((e) => ({ ...e, owner: split ? e.owner : (typedOwner ?? e.owner) }));
 }
 
 export async function readEmail(deps: InboundDeps, id: string, email: ForwardedEmail, ctx: EmailContext) {
