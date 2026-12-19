@@ -377,3 +377,106 @@ describe('privacy', () => {
     expect(fwd.pending_senders).toEqual([]);
   });
 });
+
+describe('learning from corrections (FR12a)', () => {
+  const corrections = async (db: PGlite) =>
+    (
+      await db.query<Record<string, unknown>>(
+        `select field, kind, was_flagged, by_forwarder, reader, prompt_version, ai_value, new_value, sentence
+           from public.ai_corrections order by field`,
+      )
+    ).rows;
+  const READ = { ...TRIP, source: 'Year 3 trip to the museum on Friday 20 November, drop off 8:30', reader: 'gemini-3.6-flash', prompt_version: '2026-12-19' };
+  const edit = (db: PGlite, id: string, version: number, date: string, start: string | null, location: string | null) =>
+    rpc(db, `select public.update_commitment($1, $2, 'Year 3 trip to the museum', $3, $4, null, $5, 'Packed lunch') as j`, [id, version, date, start, location]);
+
+  it('keeps what the AI said, what it became and the kind of mistake', async () => {
+    const { db, s } = await setup();
+    const inbound = await record(db, s.member_id, 'priya@example.com', 'received');
+    const [id] = (await createFrom(db, inbound, [READ])).created;
+    await signIn(db, USERS.daniel); // the partner fixes it
+    await edit(db, id, (await row(db, id)).version, '2026-11-27', '20:30', null);
+    expect(await corrections(db)).toEqual([
+      { field: 'date', kind: 'date_off_by_1_week', was_flagged: false, by_forwarder: false, reader: 'gemini-3.6-flash', prompt_version: '2026-12-19', ai_value: '2026-11-20', new_value: '2026-11-27', sentence: READ.source },
+      { field: 'location', kind: 'place_removed', was_flagged: false, by_forwarder: false, reader: 'gemini-3.6-flash', prompt_version: '2026-12-19', ai_value: 'Science Museum', new_value: null, sentence: READ.source },
+      { field: 'start_time', kind: 'time_am_pm', was_flagged: true, by_forwarder: false, reader: 'gemini-3.6-flash', prompt_version: '2026-12-19', ai_value: '08:30:00', new_value: '20:30:00', sentence: READ.source },
+    ]);
+
+    // Put back as the AI had it: no longer a correction. A later edit updates the row.
+    await signIn(db, USERS.priya);
+    await edit(db, id, (await row(db, id)).version, '2026-11-20', '08:15', null);
+    expect((await corrections(db)).map((c) => [c.field, c.kind, c.new_value])).toEqual([
+      ['location', 'place_removed', null],
+      ['start_time', 'time_off_by_up_to_30_min', '08:15:00'],
+    ]);
+  });
+
+  it('counts a deleted AI item, and forgets it if restored', async () => {
+    const { db, s } = await setup();
+    const inbound = await record(db, s.member_id, 'priya@example.com', 'received');
+    const [id] = (await createFrom(db, inbound, [READ])).created;
+    await signIn(db, USERS.priya);
+    await rpc(db, 'select public.delete_commitment($1, $2) as j', [id, (await row(db, id)).version]);
+    expect((await corrections(db)).map((c) => [c.field, c.kind, c.by_forwarder])).toEqual([['deleted', 'deleted', true]]);
+    await rpc(db, 'select public.restore_commitment($1) as j', [id]);
+    expect(await corrections(db)).toEqual([]);
+  });
+
+  it('records nothing for someone who turned off usage data', async () => {
+    const { db, s } = await setup();
+    const inbound = await record(db, s.member_id, 'priya@example.com', 'received');
+    const [id] = (await createFrom(db, inbound, [READ])).created;
+    await signIn(db, USERS.priya);
+    await rpc(db, 'select public.set_usage_sharing(false) as j', []);
+    await edit(db, id, (await row(db, id)).version, '2026-11-21', '08:30', 'Science Museum');
+    expect(await corrections(db)).toEqual([]);
+  });
+
+  it('keeps the details after the 30-day email tidy-up (Sumit chose to keep everything)', async () => {
+    const { db, s } = await setup();
+    const inbound = await record(db, s.member_id, 'priya@example.com', 'received');
+    const [id] = (await createFrom(db, inbound, [{ ...READ, date: '2027-01-20' }])).created;
+    await signIn(db, USERS.priya);
+    await edit(db, id, (await row(db, id)).version, '2027-01-21', '08:30', 'Science Museum');
+    await db.query(`select set_config('th.now', '2026-12-11T09:00:00Z', false)`);
+    await rpc(db, 'select public.purge_email_data() as j', []);
+    expect(await corrections(db)).toEqual([
+      expect.objectContaining({ field: 'date', kind: 'date_off_by_1_day', ai_value: '2027-01-20', new_value: '2027-01-21', sentence: READ.source }),
+    ]);
+  });
+
+  it('goes when the commitment is removed for good', async () => {
+    const { db, s } = await setup();
+    const inbound = await record(db, s.member_id, 'priya@example.com', 'received');
+    const [id] = (await createFrom(db, inbound, [READ])).created;
+    await signIn(db, USERS.priya);
+    await edit(db, id, (await row(db, id)).version, '2026-11-21', '08:30', 'Science Museum');
+    await db.query('delete from public.commitments where id = $1', [id]);
+    expect(await corrections(db)).toEqual([]);
+  });
+
+  it('sorts mistakes into kinds', async () => {
+    const { db } = await setup();
+    const kind = async (f: string, a: string | null, b: string | null) =>
+      (await db.query<{ k: string }>('select th_private.correction_kind($1, $2, $3) as k', [f, a, b])).rows[0].k;
+    expect(await kind('date', '2026-03-12', '2026-12-03')).toBe('date_day_month_swapped');
+    expect(await kind('date', '2025-12-18', '2026-12-18')).toBe('date_wrong_year');
+    expect(await kind('date', '2026-11-03', '2026-12-03')).toBe('date_wrong_month');
+    expect(await kind('start_time', '15:00:00', '20:00:00')).toBe('time_off_by_whole_hours');
+    expect(await kind('start_time', null, '09:00:00')).toBe('time_missing');
+    expect(await kind('location', null, 'Hall')).toBe('place_missing');
+  });
+
+  it('shows the summary in analytics', async () => {
+    const { db, s } = await setup();
+    const inbound = await record(db, s.member_id, 'priya@example.com', 'received');
+    const [id] = (await createFrom(db, inbound, [READ])).created;
+    await signIn(db, USERS.priya);
+    await edit(db, id, (await row(db, id)).version, '2026-11-21', '08:30', 'Science Museum');
+    const sum = (await db.query<Record<string, unknown>>('select field, kind, corrections::int as n, silent_mistakes::int as silent, pct_of_items from analytics.ai_correction_summary')).rows;
+    expect(sum).toEqual([{ field: 'date', kind: 'date_off_by_1_day', n: 1, silent: 1, pct_of_items: '100.0' }]);
+    const v = (await db.query<Record<string, unknown>>('select prompt_version, items::int as items, pct_wrong_date, pct_fields_corrected from analytics.ai_prompt_versions')).rows;
+    expect(v).toEqual([{ prompt_version: '2026-12-19', items: 1, pct_wrong_date: '100.0', pct_fields_corrected: '20.0' }]);
+    expect((await db.query('select * from analytics.ai_correction_examples')).rows).toHaveLength(1);
+  });
+});

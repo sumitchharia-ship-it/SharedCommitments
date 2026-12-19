@@ -30,7 +30,19 @@ export interface EmailEvent {
   owner: 'me' | 'partner' | null;
   flags: Partial<Record<AiField, FieldFlag>>;
   uid: string | null;
+  /** The sentence(s) of the email this came from (kept 30 days to learn from corrections, FR12a). */
+  source?: string | null;
+  /** Who read it: the AI model's name, or "calendar_file" for an .ics invitation. */
+  reader?: string;
+  /** PROMPT_VERSION of the instructions the AI was given. */
+  prompt_version?: string | null;
 }
+
+/**
+ * Change this whenever systemPrompt(), userPrompt() or EVENTS_SCHEMA change, so
+ * corrections can be compared before and after (analytics.ai_prompt_versions).
+ */
+export const PROMPT_VERSION = '2026-12-19';
 
 export interface EmailContext {
   myName: string;
@@ -274,7 +286,7 @@ export const EVENTS_SCHEMA = {
       items: {
         type: 'object',
         additionalProperties: false,
-        required: ['title', 'date', 'start_time', 'end_time', 'location', 'details', 'unsure'],
+        required: ['title', 'date', 'start_time', 'end_time', 'location', 'details', 'source', 'unsure'],
         properties: {
           title: { type: 'string' },
           date: { type: 'string', format: 'date' },
@@ -282,6 +294,7 @@ export const EVENTS_SCHEMA = {
           end_time: nullable({ type: 'string' }),
           location: nullable({ type: 'string' }),
           details: nullable({ type: 'string' }),
+          source: nullable({ type: 'string' }),
           unsure: {
             type: 'array',
             items: {
@@ -315,6 +328,7 @@ export function systemPrompt(): string {
     '  there (drop-off, arrival, appointment), not the time something else happens.',
     '- location: the place, as written, or null.',
     '- details: what to bring, wear, pay or sign, and deadlines, in one or two short lines; else null.',
+    '- source: the sentence or line of the email this commitment came from, copied exactly (max 300 characters).',
     '- unsure: list every field you are not sure of. Flag a field when the email gives several candidates,',
     '  when you inferred it rather than read it, when the date is relative or has no year, or when you are',
     '  otherwise not confident. sentence = the exact sentence from the email it came from (max 300 characters);',
@@ -362,6 +376,7 @@ export interface AiAnswer {
     end_time?: unknown;
     location?: unknown;
     details?: unknown;
+    source?: unknown;
     unsure?: { field?: unknown; reason?: unknown; sentence?: unknown; alternatives?: unknown }[];
   }[];
 }
@@ -444,6 +459,7 @@ export function normalizeAiEvents(answer: AiAnswer, ctx: Pick<EmailContext, 'tod
       owner,
       flags,
       uid: null,
+      source: str(e.source, 400),
     });
   }
   return out.slice(0, 20);

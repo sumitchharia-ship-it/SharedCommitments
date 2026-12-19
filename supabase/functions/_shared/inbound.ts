@@ -8,6 +8,7 @@ import {
   normalizeAiEvents,
   ownerHint,
   parseIcs,
+  PROMPT_VERSION,
   tokenFromAddress,
   type AiAnswer,
   type EmailContext,
@@ -21,6 +22,8 @@ export interface InboundDeps {
   rpc<T = unknown>(fn: string, args?: Record<string, unknown>): Promise<T>;
   /** Ask the AI to read the email. Throws if it can't (down, refused, cut off). */
   readWithAi(email: ForwardedEmail, ctx: EmailContext): Promise<AiAnswer>;
+  /** Name of the AI model doing the reading, recorded with each commitment (FR12a). */
+  aiModel?: string;
   /** Run work after the reply has gone back to the mail provider. */
   later?(work: Promise<unknown>): void;
 }
@@ -123,11 +126,13 @@ export async function eventsFrom(deps: InboundDeps, email: ForwardedEmail, ctx: 
   // Forwarded by a mail rule: nobody typed an owner, so nothing in the email can pick one.
   const typedOwner = email.autoForwarded ? null : ownerHint(email.text, ctx);
   const fromIcs = email.calendars.flatMap((c) => parseIcs(c, ctx)).filter((e) => e.date >= ctx.today);
-  if (fromIcs.length) return fromIcs.map((e) => ({ ...e, owner: typedOwner }));
+  if (fromIcs.length) return fromIcs.map((e) => ({ ...e, owner: typedOwner, reader: 'calendar_file', prompt_version: null }));
   const answer = await deps.readWithAi(email, ctx);
   return normalizeAiEvents(answer, ctx).map((e) => ({
     ...e,
     owner: email.autoForwarded ? null : (typedOwner ?? e.owner),
+    reader: deps.aiModel ?? 'ai',
+    prompt_version: PROMPT_VERSION,
   }));
 }
 

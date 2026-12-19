@@ -69,6 +69,11 @@ const deps: InboundDeps = {
     return data;
   },
   readWithAi,
+  get aiModel() {
+    return (Deno.env.get('AI_PROVIDER') ?? '').trim().toLowerCase() === 'gemini'
+      ? Deno.env.get('GEMINI_MODEL') || GEMINI_DEFAULT_MODEL
+      : (Deno.env.get('AI_MODEL') ?? 'claude-opus-5-5');
+  },
   later: (p) => (typeof EdgeRuntime !== 'undefined' ? EdgeRuntime.waitUntil(p) : void p),
 };
 

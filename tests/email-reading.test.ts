@@ -167,6 +167,7 @@ describe("the AI's answer", () => {
           end_time: '15:30',
           location: 'Science Museum',
           details: 'Packed lunch, no fizzy drinks',
+          source: '  Year 3 trip to the Science Museum on Friday 20 November ',
           unsure: [
             {
               field: 'start_time',
@@ -224,6 +225,7 @@ describe("the AI's answer", () => {
           location: { reason: 'Not stated in the email', sentence: 'x', alternatives: [] },
         },
         uid: null,
+        source: 'Year 3 trip to the Science Museum on Friday 20 November',
       },
       expect.objectContaining({ title: 'Backwards', start_time: null, end_time: null, flags: {} }),
     ]);
