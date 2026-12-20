@@ -22,7 +22,7 @@ export interface ExpectedEvent {
   location: string[] | null | '*';
   /** Fields the AI should mark "not sure" (shown as "Check it's right" in the app). */
   flag?: AiField[];
-  /** Fine to create or to leave out (e.g. "save the date"); not scored either way. */
+  /** Fine to leave out (e.g. "save the date"); if it is created, its fields are still checked. */
   optional?: boolean;
   /** Who this event is for, when one note splits the jobs ("I'll drop off, Daniel pick up"). Overrides expect.owner. */
   owner?: Owner;

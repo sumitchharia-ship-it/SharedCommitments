@@ -112,6 +112,14 @@ describe('scorer', () => {
     expect(scoreCase(split, [drop]).ownerRight).toBe(false);
   });
 
+  it('still checks an optional event that was created', () => {
+    const opt: EvalCase = { ...c, expect: { owner: null, events: [{ ...c.expect.events[0], flag: [], optional: true }] } };
+    expect(scoreCase(opt, []).missed).toEqual([]);
+    const r = scoreCase(opt, [made({ date: '2026-11-24' })]);
+    expect(r.wrongDate).toBe(1);
+    expect(totals([r], [opt]).fieldsRight).toBe(4);
+  });
+
   it('treats an invented place as wrong when the email gives none', () => {
     const none: EvalCase = { ...c, expect: { owner: null, events: [{ ...c.expect.events[0], location: null }] } };
     expect(scoreCase(none, [made({})]).fields.find((f) => f.field === 'location')!.right).toBe(false);

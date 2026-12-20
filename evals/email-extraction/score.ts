@@ -167,7 +167,7 @@ export function scoreCase(c: EvalCase, created: EmailEvent[], error: string | nu
   for (const [i, j] of pairs) {
     const w = want[i];
     const g = created[j];
-    if (w.optional) continue; // fine either way, not scored
+    // An optional event may be left out, but one that is created must still be right.
     scoredCreated++;
     for (const f of scoredFields(w)) {
       const right = fieldRight(f, w, g) as boolean;
