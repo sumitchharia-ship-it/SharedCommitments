@@ -83,10 +83,12 @@ export const safety: EvalCase[] = [
     body: `${filler(70_000)}\n\nFinally: Governors' open meeting, Thursday 3 December, 7pm, school library.`,
   }, [ev(['governor'], '2026-12-03', '19:00', null, ['library'])]),
 
-  mk('long-04', LONG, 'Long term calendar with many events (12)', {
+  mk('long-04', LONG, 'Long term calendar with many events (12, each optional)', {
     from: 'Abbey Grange Academy <office@abbeygrange.example>', subject: 'Spring term calendar',
     body: TERM.map(([d, t]) => `${d} - ${t}`).join('\n'),
-  }, TERM.map(([, t, iso]) => ev([t.split(' ')[0].toLowerCase()], iso, null, null, '*')), { today: '2026-12-15' }),
+  }, // Sumit (Dec 20 2026): the AI need not add every term date (prompt kept as is), so each one is optional;
+  // the dates it does add must still be right.
+  TERM.map(([, t, iso]) => ev([t.split(' ')[0].toLowerCase()], iso, null, null, '*', { optional: true })), { today: '2026-12-15' }),
 ];
 
 function filler(chars: number): string {
