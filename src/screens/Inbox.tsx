@@ -4,6 +4,7 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { inbox, isOnTheDay, type InboxReason } from '../domain/rules';
 import type { Commitment } from '../domain/types';
 import { useApp } from '../state/AppState';
+import { usePullToRefresh } from '../ui/PullToRefresh';
 import { Avatar, avatarColor, Button, Card, SectionLabel } from '../ui/components';
 import { whenShort } from '../ui/format';
 import { Check } from '../ui/icons';
@@ -20,6 +21,7 @@ const HEADINGS: Record<InboxReason, string> = {
 /** Needs action (FR5): handoff requests to me, new assignments until Got it, Not decided items. */
 export function InboxScreen() {
   const { snapshot, now } = useApp();
+  const pull = usePullToRefresh();
   const items = useMemo(() => (snapshot ? inbox(snapshot.commitments, snapshot.me, now) : []), [snapshot, now]);
   if (!snapshot) return null;
   const covered = snapshot.commitments.filter((c) => c.ownerId && !c.deletedAt && !c.doneAt).length;
@@ -28,7 +30,7 @@ export function InboxScreen() {
     .filter((x) => x.items.length > 0);
 
   return (
-    <ScrollView contentContainerStyle={st.content}>
+    <ScrollView contentContainerStyle={st.content} refreshControl={pull}>
       <Text style={st.h1} accessibilityRole="header">
         Needs action
       </Text>

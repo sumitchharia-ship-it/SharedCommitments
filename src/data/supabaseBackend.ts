@@ -1,5 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import { createClient, type RealtimeChannel, type SupabaseClient } from '@supabase/supabase-js';
 import * as AppleAuthentication from 'expo-apple-authentication';
 import * as Crypto from 'expo-crypto';
 import * as Linking from 'expo-linking';
@@ -64,9 +64,14 @@ export class SupabaseBackend implements Backend {
   }
 
   async load(): Promise<Snapshot | null> {
-    const { data: auth } = await this.client.auth.getUser();
-    if (!auth.user) return null;
-    const meRow = await this.client.from('space_members').select('*').eq('user_id', auth.user.id).maybeSingle();
+    // Read the saved session (no network). A failed network call below must
+    // throw, not return null, or a wifi blip would send the person to sign-in.
+    // RLS still checks the token on every query.
+    const { data: auth, error: authError } = await this.client.auth.getSession();
+    if (authError) throw toDomainError(authError);
+    const user = auth.session?.user;
+    if (!user) return null;
+    const meRow = await this.client.from('space_members').select('*').eq('user_id', user.id).maybeSingle();
     if (meRow.error) throw toDomainError(meRow.error);
     if (!meRow.data) return null;
     const spaceId = meRow.data.space_id as string;
@@ -99,14 +104,41 @@ export class SupabaseBackend implements Backend {
   }
 
   subscribe(onChange: () => void) {
-    const channel = this.client
-      .channel(`space-${this.spaceId ?? 'none'}`)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'commitments' }, onChange)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'space_members' }, onChange)
-      .subscribe();
+    // Live updates. If the channel fails or times out, rebuild it after a
+    // short wait; each time it (re)connects, reload once to catch anything
+    // that changed while it was down. AppState also polls as a fallback.
+    let closed = false;
+    let retry: ReturnType<typeof setTimeout> | null = null;
+    let channel: RealtimeChannel | null = null;
+    let seq = 0;
+    const open = () => {
+      const me = ++seq;
+      channel = this.client
+        .channel(`space-live-${me}-${Date.now()}`)
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'commitments' }, onChange)
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'space_members' }, onChange)
+        .subscribe((status, err) => {
+          if (closed || me !== seq) return;
+          if (status === 'SUBSCRIBED') {
+            onChange();
+          } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
+            console.warn(`[TeamHome] live updates ${status}`, err?.message ?? '');
+            if (retry) return;
+            retry = setTimeout(() => {
+              retry = null;
+              if (closed) return;
+              if (channel) this.client.removeChannel(channel);
+              open();
+            }, 5_000);
+          }
+        });
+    };
+    open();
     const auth = this.client.auth.onAuthStateChange(() => onChange());
     return () => {
-      this.client.removeChannel(channel);
+      closed = true;
+      if (retry) clearTimeout(retry);
+      if (channel) this.client.removeChannel(channel);
       auth.data.subscription.unsubscribe();
     };
   }
