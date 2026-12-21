@@ -1,5 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import { createClient, type RealtimeChannel, type SupabaseClient } from '@supabase/supabase-js';
 import * as AppleAuthentication from 'expo-apple-authentication';
 import * as Crypto from 'expo-crypto';
 import * as Linking from 'expo-linking';
@@ -99,14 +99,41 @@ export class SupabaseBackend implements Backend {
   }
 
   subscribe(onChange: () => void) {
-    const channel = this.client
-      .channel(`space-${this.spaceId ?? 'none'}`)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'commitments' }, onChange)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'space_members' }, onChange)
-      .subscribe();
+    // Live updates. If the channel fails or times out, rebuild it after a
+    // short wait; each time it (re)connects, reload once to catch anything
+    // that changed while it was down. AppState also polls as a fallback.
+    let closed = false;
+    let retry: ReturnType<typeof setTimeout> | null = null;
+    let channel: RealtimeChannel | null = null;
+    let seq = 0;
+    const open = () => {
+      const me = ++seq;
+      channel = this.client
+        .channel(`space-live-${me}-${Date.now()}`)
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'commitments' }, onChange)
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'space_members' }, onChange)
+        .subscribe((status, err) => {
+          if (closed || me !== seq) return;
+          if (status === 'SUBSCRIBED') {
+            onChange();
+          } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
+            console.warn(`[TeamHome] live updates ${status}`, err?.message ?? '');
+            if (retry) return;
+            retry = setTimeout(() => {
+              retry = null;
+              if (closed) return;
+              if (channel) this.client.removeChannel(channel);
+              open();
+            }, 5_000);
+          }
+        });
+    };
+    open();
     const auth = this.client.auth.onAuthStateChange(() => onChange());
     return () => {
-      this.client.removeChannel(channel);
+      closed = true;
+      if (retry) clearTimeout(retry);
+      if (channel) this.client.removeChannel(channel);
       auth.data.subscription.unsubscribe();
     };
   }

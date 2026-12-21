@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { AppState as PhoneAppState } from 'react-native';
 import type { Backend, CalendarStatus, Snapshot } from '../data/backend';
 import { localNow, type LocalNow } from '../domain/rules';
 import { DomainError, type Member, type MemberId } from '../domain/types';
@@ -53,6 +54,9 @@ export function useApp(): AppState {
 
 let toastSeq = 0;
 
+/** Fallback reload while the app is open, in case live updates stop arriving. */
+export const SAFETY_POLL_MS = 15_000;
+
 export function AppProvider({ backend, children }: { backend: Backend; children: ReactNode }) {
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
   const [loading, setLoading] = useState(true);
@@ -74,26 +78,45 @@ export function AppProvider({ backend, children }: { backend: Backend; children:
     }
   }, [backend]);
 
+  // Loads can overlap (live update, timer, pull-to-refresh). Only the newest
+  // one may set the screen, so a slow older answer never hides a new item.
+  const loadSeq = useRef(0);
   const refresh = useCallback(async () => {
+    const seq = ++loadSeq.current;
     try {
-      setSnapshot(await backend.load());
+      const next = await backend.load();
+      if (seq === loadSeq.current) setSnapshot(next);
     } finally {
-      setLoading(false);
+      if (seq === loadSeq.current) setLoading(false);
     }
   }, [backend]);
+  const quietRefresh = useCallback(() => {
+    refresh().catch(() => {});
+  }, [refresh]);
 
   useEffect(() => {
-    refresh();
-    const unsub = backend.subscribe(() => {
-      refresh();
-    });
+    quietRefresh();
+    const unsub = backend.subscribe(quietRefresh);
     // Re-evaluate "now" so items move to Past and Can't do it closes on the day.
     const t = setInterval(() => setTick((x) => x + 1), 30_000);
+    // Live updates can drop (phone asleep, network blip, socket refused), so
+    // also reload when the app comes back to the front and every so often
+    // while it is open. The partner's changes then show within SAFETY_POLL_MS
+    // even if live updates never arrive.
+    let active = PhoneAppState.currentState !== 'background';
+    const appState = PhoneAppState.addEventListener('change', (s) => {
+      const nowActive = s === 'active';
+      if (nowActive && !active) quietRefresh();
+      active = nowActive;
+    });
+    const poll = backend.mode === 'supabase' ? setInterval(() => active && quietRefresh(), SAFETY_POLL_MS) : null;
     return () => {
       unsub();
       clearInterval(t);
+      if (poll) clearInterval(poll);
+      appState.remove();
     };
-  }, [backend, refresh]);
+  }, [backend, quietRefresh]);
 
   const timezone = snapshot?.space.timezone ?? 'UTC';
   // eslint-disable-next-line react-hooks/exhaustive-deps

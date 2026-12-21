@@ -7,6 +7,7 @@ import { SupabaseBackend } from '../data/supabaseBackend';
 import { useSendInvite } from '../invite/useSendInvite';
 import { loadUpcomingView, saveUpcomingView, type UpcomingView } from '../state/prefs';
 import { useApp } from '../state/AppState';
+import { usePullToRefresh } from '../ui/PullToRefresh';
 import { track } from '../telemetry/track';
 import { Avatar, avatarColor, Button, Card, CommitmentRow, HandoffPill, NotDecidedPill, OwnerPill, SectionLabel } from '../ui/components';
 import { dayHeader } from '../ui/format';
@@ -23,6 +24,7 @@ import { WeekView } from './Week';
 export function UpcomingScreen({ onOpenInbox }: { onOpenInbox: () => void }) {
   const { snapshot, now, nameOf, me, partner, highlightId, backend } = useApp();
   const invite = useSendInvite();
+  const pull = usePullToRefresh();
   const groups = useMemo(() => (snapshot ? upcomingByDate(snapshot.commitments, now) : []), [snapshot, now]);
   const waiting = useMemo(() => (snapshot ? inbox(snapshot.commitments, snapshot.me, now).length : 0), [snapshot, now]);
   const [view, setView] = useState<UpcomingView>('list');
@@ -49,7 +51,7 @@ export function UpcomingScreen({ onOpenInbox }: { onOpenInbox: () => void }) {
   };
 
   return (
-    <ScrollView ref={scroller} contentContainerStyle={st.content}>
+    <ScrollView ref={scroller} contentContainerStyle={st.content} refreshControl={pull}>
       <View style={st.header}>
         <View style={{ flex: 1 }}>
           <Text style={st.spaceName}>{snapshot.space.name}</Text>
