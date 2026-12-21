@@ -64,9 +64,14 @@ export class SupabaseBackend implements Backend {
   }
 
   async load(): Promise<Snapshot | null> {
-    const { data: auth } = await this.client.auth.getUser();
-    if (!auth.user) return null;
-    const meRow = await this.client.from('space_members').select('*').eq('user_id', auth.user.id).maybeSingle();
+    // Read the saved session (no network). A failed network call below must
+    // throw, not return null, or a wifi blip would send the person to sign-in.
+    // RLS still checks the token on every query.
+    const { data: auth, error: authError } = await this.client.auth.getSession();
+    if (authError) throw toDomainError(authError);
+    const user = auth.session?.user;
+    if (!user) return null;
+    const meRow = await this.client.from('space_members').select('*').eq('user_id', user.id).maybeSingle();
     if (meRow.error) throw toDomainError(meRow.error);
     if (!meRow.data) return null;
     const spaceId = meRow.data.space_id as string;
